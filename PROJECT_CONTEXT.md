@@ -1,16 +1,17 @@
 # Platform 当前交接
 
-更新：2026-11-20。此文件只保留当前状态，新聊天先读本页及 AGENTS，再按任务选读源码；不要默认加载历史全文。
+更新：2026-11-22。此文件只保留当前状态，新聊天先读本页及 AGENTS，再按任务选读源码；不要默认加载历史全文。
 
 ## 位置与版本
 
 | 对象 | 当前记录 |
 | --- | --- |
-| 本地正式源码 | `/Users/zhichengu/Documents/GitHub/Wekinator_fork`，网页版 0.128 / package 0.128.0 |
-| 预览副本 | `/Users/zhichengu/Documents/Codex/2026-11-11/platform-autosave-preview`，0.122；模拟 DeepSeek 和单密码入口原型 |
-| GitHub | [ml-play](https://github.com/ZhichenGu/ml-play)，本次发布目标为 `main`。上一版 0.127 正式部署对应 [`2260bf2`](https://github.com/ZhichenGu/ml-play/commit/2260bf27feacbcef3e61c5c4788becd24f8210e3)。 |
-| 线上 | [Platform 0.127](https://ml-play.onrender.com/) 于 2026-11-19 在 Render 上线。用户已反馈本轮正式站实测通过。 |
+| 唯一正式开发目录 | `/Users/zhichengu/Documents/GitHub/Wekinator_fork`，默认在跟踪 `origin/main` 的本地 `main` 开发。网页版 0.128 / package 0.128.0。 |
+| 旧预览归档 | `/Users/zhichengu/Documents/Codex/2026-11-11/platform-autosave-preview`，0.122；模拟 DeepSeek 和单密码入口原型 |
+| GitHub | [ml-play](https://github.com/ZhichenGu/ml-play) 的 `main` 已发布网页版 0.128，提交 [`12e1022038`](https://github.com/ZhichenGu/ml-play/commit/12e102203821416778f8b2bf05510d2d6a2ffab4)。 |
+| 线上 | [Platform 0.128](https://ml-play.onrender.com/) 于 2026-11-20 在 Render 上线。用户实测原四位数密码可登录，动态动作工作台显示「动作对照」按钮。 |
 | 桌面发布 | [GitHub v0.107.0](https://github.com/ZhichenGu/ml-play/releases/tag/v0.107.0)，Mac arm64 DMG、Windows x64 测试包、SHA256SUMS。Mac 从最终包复制至独立临时目录启动并重开验证，未替换 /Applications 旧版；Windows 真机待验 |
+| 桌面本地候选 | 0.128.0 Mac arm64 DMG 与 Windows x64 安装包位于 `desktop/out/release-0.128.0/`。Mac 实际启动和隔离数据测试通过，Windows 解包与版本核对通过。未发 GitHub Release。详见[发布说明](docs/RELEASING.md)。 |
 
 网页、桌面和本机不同端口不是同一项目库。换聊天沿用代码目录，无需复制仓库或迁移浏览器数据。不得把“已合回”当作“已部署/已打包”。
 

@@ -2,6 +2,13 @@
 
 README 回答“今天能用哪个版本”；一个 GitHub Release 对应一个版本，记录“这一版改了什么、该下载哪个文件、实际在哪跑过”。网页版可以单独发版，不必等桌面版。按用户授权选择正式发布或预发布；发布标签不能替代各平台验收。未验证的平台附件明确标为测试包，不能宣称兼容性通过。推送、发布及可能的自动部署须在授权范围内完成。
 
+## v0.128.0 桌面本地候选 · 2026-11-22
+
+- 来源为 GitHub `main` 的 [`12e1022038`](https://github.com/ZhichenGu/ml-play/commit/12e102203821416778f8b2bf05510d2d6a2ffab4)。本地产物位于 `desktop/out/release-0.128.0/`，包括 `Platform-0.128.0-macOS-arm64.dmg`、`Platform-0.128.0-Windows-x64-Setup.exe` 和 `SHA256SUMS.txt`。GitHub 下载继续使用 [v0.107.0](https://github.com/ZhichenGu/ml-play/releases/tag/v0.107.0)，网页入口为 [Platform](https://ml-play.onrender.com/)。
+- Electron 下载未继续，复用已验收的 Electron 45.2.3 运行时，重新生成 0.128.0 的应用归档、平台版本和完整性信息。构建、276 项测试、8 个案例 ZIP 以及两个最终安装包的 SHA-256 检查通过。
+- Mac Apple Silicon，macOS 15.7.5：最终 DMG 校验、挂载、应用复制及签名校验通过。应用用独立数据目录启动，验证动态动作导入、示范回放、模拟摄像头与手部模型初始化、模拟麦克风音量、本地 OSC UDP 实收以及重启后项目保留。应用使用临时签名，未经过 Apple 公证。真实摄像头、麦克风、外部设备和付费 API 未实测。
+- Windows x64：最终 NSIS 安装包和内嵌载荷均通过解包完整性检查。内含 x64 程序及 0.128.0 版本信息，应用归档与桌面构建逐字节一致。Mac 上隔离的 CrossOver 环境中，静默安装退出码为 2。直接运行解包后的程序可启动本机服务，未核对界面。安装包未签名，Windows 10/11 真机安装、启动与设备权限待验。
+
 ## 0.128 网页 · 2026-11-20
 
 - [正式站](https://ml-play.onrender.com/) 通过 GitHub `main` 在 Render 发布。正式站沿用已配置的四位数密码，访客可直接进入。
