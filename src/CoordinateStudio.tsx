@@ -1,3 +1,4 @@
+import {trackingProjectFile} from './tracking-project-file';
 import {coordinateHandSide} from './coordinate-hands';
 import {CoordinatePointDialog} from './CoordinatePointDialog';
 import {CameraPlaceholder} from './CameraPlaceholder';
@@ -109,7 +110,7 @@ export function CoordinateStudio({initial,onBack,onExplain}:{initial:Project;onB
     updatePoints([...remaining,...ids.map(id=>id+offset)]);
   }
   function download(){
-    const url=URL.createObjectURL(new Blob([JSON.stringify(validateProject({...project}),null,2)],{type:'application/json'}));
+    const url=URL.createObjectURL(new Blob([JSON.stringify(trackingProjectFile(validateProject({...project})),null,2)],{type:'application/json'}));
     const a=document.createElement('a');a.href=url;a.download=project.name+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   const osc=action.osc??{host:'127.0.0.1',port:9000,address:'/platform/'+project.mode};

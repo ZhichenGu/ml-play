@@ -1,3 +1,4 @@
+import {trackingProjectFile} from './tracking-project-file';
 import {newTrackingRules,guideRuleDiffers} from './tracking-presets';
 import {applyHandPath,changeHandPath,type HandPath} from './hand-path';
 import {deleteBatch} from './batch-delete';
@@ -533,11 +534,11 @@ function App() {
     if(!next.ready){setNotice('请先录制可用的训练正例并完成训练。');return;}
     recognizer.current=next;setScores({});setLocked(false);runningRef.current=true;setRunning(true);setTab('run');setNotice('');setPoseLabelId(null);setRecognitionStatus(isPose?'等待姿态':'等待完整动作');
   }
-  function exportProject() {if(!project)return;const url=URL.createObjectURL(new Blob([JSON.stringify(project)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=(project.name.replace(/[\\/:*?"<>|]/g,'_')||'映动项目')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+  function exportProject() {if(!project)return;const url=URL.createObjectURL(new Blob([JSON.stringify(trackingProjectFile(project))],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=(project.name.replace(/[\\/:*?"<>|]/g,'_')||'映动项目')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
   async function importFile(file?:File) {
     if(!file)return;
     setImportError('');
-    try{if(file.size>256_000_000)throw new Error('项目文件不能超过 256 MB。');const raw=JSON.parse(await file.text());if(raw?.kind==='audio'){setAudioProject({...cleanAudioProject(raw),id:uid()});setPage('audio');}else if(raw?.kind==='objects'){setObjectProject({...cleanObjectProject(raw),id:uid()});setPage('objects');}else {const imported={...validateProject(raw),id:uid()};if(deferredHandLearning(imported))await saveProject(imported);enter(imported);}}catch(e){const message=e instanceof SyntaxError?'无法读取项目文件。':e instanceof Error?e.message:'无法读取项目文件。';if(page==='home')setImportError(message);else setNotice(message);}
+    try{if(file.size>256_000_000)throw new Error('项目文件不能超过 256 MB。');const raw=JSON.parse(await file.text());if(raw?.kind==='audio'){setAudioProject({...cleanAudioProject(raw),id:uid()});setPage('audio');}else if(raw?.kind==='objects'){setObjectProject({...cleanObjectProject(raw),id:uid()});setPage('objects');}else {const imported={...trackingProjectFile(validateProject(raw)),id:uid()};if(deferredHandLearning(imported))await saveProject(imported);enter(imported);}}catch(e){const message=e instanceof SyntaxError?'无法读取项目文件。':e instanceof Error?e.message:'无法读取项目文件。';if(page==='home')setImportError(message);else setNotice(message);}
     if(fileRef.current)fileRef.current.value='';
   }
   shortcut.current=e=>{

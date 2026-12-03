@@ -717,6 +717,7 @@
   "请先连接串口。": "Connect a serial port first.",
   "请先保存 MQTT 配置并连接。": "Save MQTT settings and connect first.",
   "麦克风已断开。": "Microphone disconnected.",
+  "麦克风权限未开启。请在浏览器或系统设置中允许访问，再重试。": "Microphone permission is blocked. Allow access in your browser or system settings, then try again.",
   "无法开启麦克风，请检查设备与权限。": "Unable to open microphone. Check device and permissions.",
   "项目已保存，不包含 Key、音频或转写。": "Project saved without key, audio or transcript.",
   "声音项目删除失败。": "Unable to delete audio project.",

@@ -11,3 +11,17 @@ test('invalid outputs and upstream errors stay errors, never become NO or expose
 test('Key check sends no image and checks model access without inference',async t=>{const f=await fixture(t,async(url,opts)=>{assert.equal(url,'https://api.openai.com/v1/models/gpt-4.1-mini');assert.equal(opts.method,'GET');assert.equal(opts.body,undefined);return new Response('{}');});assert.equal((await f.send(input,'check')).status,200);});
 test('DeepSeek adapter maps strict output with finish and refuses truncated response',async t=>{let reason='stop';const f=await fixture(t,async(url)=>{assert.equal(url,'https://api.deepseek.com/chat/completions');return new Response(JSON.stringify({choices:[{finish_reason:reason,message:{content:'{"label":"杯子","present":false}'}}]}));});const data={...input,provider:'deepseek',model:'deepseek-flash'};assert.equal((await(await f.send(data)).json()).present,false);reason='length';assert.equal((await f.send(data)).status,502);});
 test('single in flight and timeout release lock without retry',async t=>{let begin;const started=new Promise(r=>begin=r);let calls=0;const f=await fixture(t,async(url,{signal})=>{calls++;begin();return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(new Error('aborted'))));},100);const first=f.send();await started;assert.equal((await f.send()).status,409);assert.equal((await first).status,502);assert.equal(calls,1);});
+
+test('vision request window stops further calls at the upstream boundary',async t=>{
+  let calls=0;
+  const f=await fixture(t,async()=>{calls++;return reply();});
+  for(let i=0;i<30;i++){
+    const result=await f.send();
+    assert.equal(result.status,200);
+    await result.json();
+  }
+  const limited=await f.send();
+  assert.equal(limited.status,429);
+  assert.ok(!('present' in await limited.json()));
+  assert.equal(calls,30);
+});
