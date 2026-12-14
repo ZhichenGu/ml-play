@@ -47,6 +47,14 @@ test('p5 waits for subscription acknowledgement and ignores late callbacks from 
   vm.runInContext(source('p5js/sketch.js'),context);context.setup();connectClick();const first=clients[0];
   first.handlers.connect();assert.equal(vm.runInContext('statusText',context),'Subscribing');
   first.ack!(null,[{qos:0}]);assert.equal(vm.runInContext('statusText',context),'Subscribed');
+  const receive=(text:string)=>first.handlers.message('platform/coordinates',text,{retain:false});
+  for(const frame of [{values:{index_tip_x:.4}},{points:[{id:8,x:.5,y:.6}]}]){
+    receive('broken');
+    receive('{"mode":"hand","values":{"wrist_x":1}}');
+    assert.equal(vm.runInContext('statusText',context),'Invalid coordinate message');
+    receive(JSON.stringify({mode:'hand',...frame}));
+    assert.equal(vm.runInContext('statusText',context),'Subscribed');
+  }
   connectClick();const second=clients[1];first.handlers.close();assert.equal(vm.runInContext('statusText',context),'Connecting');
   second.handlers.connect();second.ack!(null,[{qos:128}]);second.handlers.close();assert.equal(vm.runInContext('statusText',context),'Subscription failed');
 });

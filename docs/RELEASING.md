@@ -2,9 +2,19 @@
 
 README 回答“今天能用哪个版本”；一个 GitHub Release 对应一个版本，记录“这一版改了什么、该下载哪个文件、实际在哪跑过”。网页版可以单独发版，不必等桌面版。按用户授权选择正式发布或预发布；发布标签不能替代各平台验收。未验证的平台附件明确标为测试包，不能宣称兼容性通过。推送、发布及可能的自动部署须在授权范围内完成。
 
+## v0.132.0 网页与桌面发布 · 2026-12-15
+
+- [网页版 0.132](https://ml-play.onrender.com/) 经 Render 从 GitHub `main` 部署。[发布页](https://github.com/ZhichenGu/ml-play/releases/tag/v0.132.0) 提供下列两个附件及 `SHA256SUMS.txt`。源码由同名标签定位，安装包本地保留在 `desktop/out/release-0.132.0/`。
+- 保存冲突、写入失败和离开前提示覆盖四个工作台，失败时可重试或导出草稿。MQTT 确认超时后断开，重连不补发。新追踪项目默认 115200，保留旧设置。同步接收案例，也包含麦克风恢复和视觉重复请求修复。
+- 升级前导出重要项目并关闭运行旧版的标签页。旧项目可直接打开。网页、不同端口及桌面各自存储，跨端请导出再导入。官方站的密码和访客入口没有改动。
+- 桌面复用已核对的 Electron 45.2.3 运行时，重新打包 0.132.0 应用、版本及完整性信息。两端最终安装包内的应用归档逐字节相同，与桌面构建内容一致。
+- Mac Apple Silicon，`Platform-0.132.0-macOS-arm64.dmg`。在 macOS 15.7.5 验证映像、挂载复制、临时签名和卸载映像后的启动，未经 Apple 公证。独立用户目录从 0.128.0 创建含两个动作的项目，升级后核对旧项目 9600、新项目 115200、动作对照、导入副本、虚拟摄像头与麦克风、本机 OSC UDP 中文消息，退出重开后五个项目均保留。
+- Windows Intel/AMD x64，`Platform-0.132.0-Windows-x64-Setup.exe`。未签名测试包。NSIS 外层及内嵌载荷解包通过，已核对 x64 架构、版本、归档和完整性字段。Windows 10 与 11 的安装、启动和权限均待真机验收。
+- 284 项自动化测试、生产构建、8 个 ZIP、4 项 TouchDesigner 回调测试及 6 次草图编译通过。网页用本机 MQTT 测试端和模拟串口。真实板卡、外部 Broker、真人识别及付费 API 仍待验证。见[网页回归记录](当前交互与验收.md#0132-保存与输出修复)。
+
 ## v0.128.0 桌面本地候选 · 2026-11-22
 
-- 来源为 GitHub `main` 的 [`12e1022038`](https://github.com/ZhichenGu/ml-play/commit/12e102203821416778f8b2bf05510d2d6a2ffab4)。本地产物位于 `desktop/out/release-0.128.0/`，包括 `Platform-0.128.0-macOS-arm64.dmg`、`Platform-0.128.0-Windows-x64-Setup.exe` 和 `SHA256SUMS.txt`。GitHub 下载继续使用 [v0.107.0](https://github.com/ZhichenGu/ml-play/releases/tag/v0.107.0)，网页入口为 [Platform](https://ml-play.onrender.com/)。
+- 来源为 GitHub `main` 的 [`12e1022038`](https://github.com/ZhichenGu/ml-play/commit/12e102203821416778f8b2bf05510d2d6a2ffab4)。历史候选产物曾位于 `desktop/out/release-0.128.0/`，包括 `Platform-0.128.0-macOS-arm64.dmg`、`Platform-0.128.0-Windows-x64-Setup.exe` 和 `SHA256SUMS.txt`。当时 GitHub 下载使用 [v0.107.0](https://github.com/ZhichenGu/ml-play/releases/tag/v0.107.0)，网页入口为 [Platform](https://ml-play.onrender.com/)。
 - Electron 下载未继续，复用已验收的 Electron 45.2.3 运行时，重新生成 0.128.0 的应用归档、平台版本和完整性信息。构建、276 项测试、8 个案例 ZIP 以及两个最终安装包的 SHA-256 检查通过。
 - Mac Apple Silicon，macOS 15.7.5：最终 DMG 校验、挂载、应用复制及签名校验通过。应用用独立数据目录启动，验证动态动作导入、示范回放、模拟摄像头与手部模型初始化、模拟麦克风音量、本地 OSC UDP 实收以及重启后项目保留。应用使用临时签名，未经过 Apple 公证。真实摄像头、麦克风、外部设备和付费 API 未实测。
 - Windows x64：最终 NSIS 安装包和内嵌载荷均通过解包完整性检查。内含 x64 程序及 0.128.0 版本信息，应用归档与桌面构建逐字节一致。Mac 上隔离的 CrossOver 环境中，静默安装退出码为 2。直接运行解包后的程序可启动本机服务，未核对界面。安装包未签名，Windows 10/11 真机安装、启动与设备权限待验。

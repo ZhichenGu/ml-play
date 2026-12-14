@@ -63,7 +63,12 @@ unsigned long lastMqttAttempt = 0;
 bool firstMqttAttempt = true;
 
 void setLed(bool on) {
+#if ESP_ARDUINO_VERSION_MINOR == 0 && ESP_ARDUINO_VERSION_MAJOR == 3
+  // Early 3.0 cores only provide the original name.
+  neopixelWrite(RGB_LED_PIN, 0, on ? LED_BRIGHTNESS : 0, 0);
+#else
   rgbLedWrite(RGB_LED_PIN, 0, on ? LED_BRIGHTNESS : 0, 0);
+#endif
 }
 
 void onMqttMessage(char* topic, byte* payload, unsigned int length) {

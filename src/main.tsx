@@ -25,7 +25,7 @@ import {FloatingPreview} from './WorkspacePreview';
 import {LearnLinks,LearnPage} from './Learn';
 import type {GuideId} from './learn-content';
 import {AudioStudio} from './AudioStudio';
-import {audioTitle,newAudioProject,listAudioProjects,saveAudioProject,deleteAudioProject,cleanAudioProject,type AudioProject} from './audio';
+import {audioTitle,newAudioProject,listAudioProjects,renameAudioProject,deleteAudioProject,cleanAudioProject,type AudioProject} from './audio';
 import {DEFAULT_RELATION,relationValue,defaultRelationPoints,selectRelationPoint,relationFrame,relationDistance} from './relation';
 import {RelationControls} from './RelationControls';
 import {DwellGate,DEFAULT_REGION,regionPoint} from './region';
@@ -33,7 +33,8 @@ import {RegionControls} from './RegionControls';
 import {OutputChoices} from './OutputChoices';
 import {CreateChoices,type InputCategory} from './CreateChoices';
 import {buildAnchors,ContinuousController,valueMessage} from './continuous';
-import {withProjectId} from './catalog';
+import {withLibraryLock,withProjectId} from './catalog';
+import {LeaveProjectDialog,ProjectSaveIssue,ProjectSaveStatus,useProjectAutosave,type SaveGuard} from './ProjectSaveStatus';
 import {ProjectLibrary,RenameProjectDialog} from './ProjectLibrary';
 import {SampleEditor} from './SampleEditor';
 import {recordingKeyTarget,recordingShortcut,trimActionSample} from './trim';
@@ -42,7 +43,7 @@ import {t, messageT} from './i18n';
 import {recordingQuality} from './recording';
 import {RecordingControls} from './RecordingControls';
 import {ObjectStudio} from './ObjectStudio';
-import {loadObjectProject,listObjectProjects,renameObjectProject,deleteObjectProject,newObjectProject,cleanObjectProject,type ObjectProject} from './objects';
+import {listObjectProjects,renameObjectProject,deleteObjectProject,newObjectProject,cleanObjectProject,type ObjectProject} from './objects';
 import {Skeleton} from './Skeleton';
 import {PointPicker} from './PointPicker';
 import {ActionItem} from './ActionItem';
@@ -51,9 +52,9 @@ import {FocusControls} from './FocusControls';
 import {changeFocus,focusedFrame,frameBlend,recommendedPoints} from './focus';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { AudioLines, Camera, Hand, ScanFace, PersonStanding, Plus, Play, Square, Circle, ArrowRight, ArrowLeft, Download, FolderOpen, Check, Layers, Sparkles, Settings2, Trash2, Video, X, ChevronRight, ChevronDown, RotateCcw, Activity, AlertCircle, Pencil, Github } from 'lucide-react';
+import { AudioLines, Camera, Hand, ScanFace, PersonStanding, Plus, Play, Square, Circle, ArrowRight, ArrowLeft, Download, FolderOpen, Layers, Sparkles, Settings2, Trash2, Video, X, ChevronRight, ChevronDown, RotateCcw, Activity, AlertCircle, Pencil, Github } from 'lucide-react';
 import { appendSample, MAX_SAMPLES_PER_ACTION, buildTemplates, energy, extract, sequence, validateProject, type Action, type Frame, type Mode, type Project, type Sample, type Point, type HandTracking } from './core';
-import { deleteProject, listProjects, loadProject, saveProject } from './storage';
+import { deleteProject, listProjects, getProject, renameProject, saveProject } from './storage';
 import { SerialPanel, useSerialOutput } from './SerialPanel';
 import { DEFAULT_MESSAGE } from './serial';
 import { ConfirmDelete } from './ConfirmDelete';
@@ -95,7 +96,11 @@ function App() {
   const [audioProject,setAudioProject]=useState<AudioProject|null>(null);
   const [audioProjects,setAudioProjects]=useState<AudioProject[]>([]);
   const [objectProject,setObjectProject]=useState<ObjectProject|null>(null);
-  const [recentObject,setRecentObject]=useState<ObjectProject|null>(null);
+  const [existing,setExisting]=useState(false);
+  const [leaveWarning,setLeaveWarning]=useState(false);
+  const saveGuard:SaveGuard=useRef(null);
+  const saveStatus=useProjectAutosave(project,existing,saveGuard,saveProject);
+  const opening=useRef(0);
   const [trackingProjects,setTrackingProjects]=useState<Project[]>([]),[objectProjects,setObjectProjects]=useState<ObjectProject[]>([]);
   const [trackingLoad,setTrackingLoad]=useState<'loading'|'error'|'ready'>('loading');
   const [libraryErrors,setLibraryErrors]=useState({vision:false,audio:false});
@@ -103,24 +108,25 @@ function App() {
   const [renaming,setRenaming]=useState<{kind:'tracking'|'objects'|'audio';id:string;name:string}|null>(null);
   const shortcut=useRef<((e:KeyboardEvent)=>void)|null>(null);
   useEffect(()=>{const handler=(e:KeyboardEvent)=>shortcut.current?.(e);window.addEventListener('keydown',handler);return()=>window.removeEventListener('keydown',handler);},[]);
-  function refreshObjects(){const items=listObjectProjects();setObjectProjects(items);setRecentObject(items[0]??null);}
-  async function refreshTracking(){const items=await listProjects();setTrackingProjects(items);setRecent(items[0]??null);}
+  function refreshMedia(category:'audio'|'vision'){
+    let failed=false;
+    try{
+      if(category==='audio')setAudioProjects(listAudioProjects());
+      else setObjectProjects(listObjectProjects());
+    }catch{failed=true;}
+    setLibraryErrors(previous=>({...previous,[category]:failed}));
+  }
+  async function refreshTracking(){
+    try{setTrackingProjects(await listProjects());setTrackingLoad('ready');}
+    catch{setTrackingLoad('error');}
+  }
   useEffect(()=>{
     if(page!=='home')return;
-    let active=true;
-    let audio=false,vision=false;
-    try{setAudioProjects(listAudioProjects());}catch{audio=true;}
-    try{refreshObjects();}catch{vision=true;}
-    setLibraryErrors({vision,audio});
-    void refreshTracking().then(()=>{
-      if(active)setTrackingLoad('ready');
-    },()=>{
-      if(active)setTrackingLoad('error');
-    });
-    return ()=>{active=false;};
+    refreshMedia('vision');
+    refreshMedia('audio');
+    void refreshTracking();
+    return ()=>{opening.current++;};
   },[page]);
-  useEffect(()=>{try{setRecentObject(loadObjectProject());}catch{setNotice('物体检测项目读取失败，可重新导入。');}},[]);
-  const [recent,setRecent]=useState<Project|null>(null);
   const [customName,setCustomName]=useState<string|null>(null);const name=customName??t('项目 01'); const [mode,setMode]=useState<Mode>('hand');
   const [learning,setLearning]=useState<LearningMode>('dynamic');
   const [handTracking,setHandTracking]=useState<HandTracking>('single');
@@ -135,7 +141,7 @@ function App() {
   const [mobileActions,setMobileActions]=useState(false);
   const [mobileDetails,setMobileDetails]=useState(true);
   const mobileTriggerBaseline=useRef<object|undefined>(undefined);
-  const [notice,setNotice]=useState(''); const [saved,setSaved]=useState('尚未保存');
+  const [notice,setNotice]=useState('');
   useEffect(()=>{if(!notice)return;const timer=window.setTimeout(()=>setNotice(''),1500);return()=>window.clearTimeout(timer);},[notice]);
   const [recording,setRecording]=useState(false); const [countdown,setCountdown]=useState<number|null>(null);
   const [recordProgress,setRecordProgress]=useState(0); const [duration,setDuration]=useState(3);
@@ -168,7 +174,6 @@ function App() {
   const [mqttDirty,setMqttDirty]=useState(false);
   const [deletion,setDeletion]=useState<{kind:'project'|'action'|'sample'|'category';name:string;bulk?:{category:'tracking'|'objects'|'audio';ids:string[]};id?:string;actionId?:string}|null>(null);
   const [deleting,setDeleting]=useState(false);
-  const saveTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const stageRef=useRef<HTMLDivElement>(null);
   const cameraHeadingRef=useRef<HTMLDivElement>(null);
   const [sourceSize,setSourceSize]=useState({width:640,height:480});
@@ -198,17 +203,7 @@ function App() {
   const isPose=project?['pose','continuous'].includes(learningMode(project)):false;
 
   useEffect(()=>{window.scrollTo(0,0);},[page,guideId]);
-  useEffect(()=>{loadProject().then(p=>{if(p)setRecent(validateProject(p));void refreshTracking();}).catch(()=>setNotice('本地存储暂不可用，仍可通过导出保存项目。'));return ()=>{cameraStartup.current?.abort();generation.current++;streamRef.current?.getTracks().forEach(t=>t.stop());workerRef.current?.terminate();mainDetector.current?.close();cancelAnimationFrame(rafRef.current);if(timerRef.current)clearInterval(timerRef.current);if(recordStopTimer.current)clearTimeout(recordStopTimer.current);if(signalTimer.current)clearTimeout(signalTimer.current);evaluationWorker.current?.terminate();};},[]);
-  useEffect(()=>{
-    if(!project)return;
-    setSaved('保存中…');
-    let active=true;
-    void saveProject(project).then(()=>{
-      if(!active)return;
-      setSaved('已保存在此浏览器');setRecent(project);void refreshTracking();
-    }).catch(()=>{if(active)setSaved('本地保存失败，请导出项目');});
-    return ()=>{active=false;};
-  },[project]);
+  useEffect(()=>()=>{cameraStartup.current?.abort();generation.current++;streamRef.current?.getTracks().forEach(t=>t.stop());workerRef.current?.terminate();mainDetector.current?.close();cancelAnimationFrame(rafRef.current);if(timerRef.current)clearInterval(timerRef.current);if(recordStopTimer.current)clearTimeout(recordStopTimer.current);if(signalTimer.current)clearTimeout(signalTimer.current);evaluationWorker.current?.terminate();},[]);
   useEffect(()=>{
     const video=videoRef.current;
     if(page!=='studio'||!video)return;
@@ -216,7 +211,7 @@ function App() {
     video.addEventListener('resize',resize);
     return ()=>video.removeEventListener('resize',resize);
   },[page]);
-  function openCreate(category:InputCategory|null=null){setNotice('');setHandTracking('single');setInputCategory(category);setPage('create');}
+  function openCreate(category:InputCategory|null=null){opening.current++;setNotice('');setHandTracking('single');setInputCategory(category);setPage('create');}
   function update(fn:(p:Project)=>Project) {setProject(p=>p?{...fn(p),updatedAt:new Date().toISOString()}:p);}
   function changeDuration(value:number) {setDuration(value);update(p=>({...p,recordingDuration:value}));}
   function editAction(fn:(a:Action)=>Action) {update(p=>({...p,actions:p.actions.map(a=>a.id===selected?fn(a):a)}));}
@@ -229,7 +224,62 @@ function App() {
     if(timerRef.current)clearInterval(timerRef.current);if(recordStopTimer.current)clearTimeout(recordStopTimer.current);
     recorder.current=null;setRecording(false);setCountdown(null);setCamera('off');setFrame(null);setPreviewPoints([]);smooth.current=null;busy.current=false;stopRun();
   }
-  function enter(p:Project) {setMobileActions(false);setMobileDetails(true);setFeatureGuide(false);setInteractionGuide(null);setMediaGuide(null);if(deferredHandLearning(p)){cancelEvaluation();stopCamera();void serial.disconnect();mqtt.reset();setProject(null);setCoordinateProject(null);setDeferredProject(p);setPage('deferred');setNotice('');return;}if((p.learning??'dynamic')==='dynamic'&&p.lab===undefined&&!p.labBaseline)p={...p,lab:{...LAB_DEFAULTS},actions:p.actions.map(a=>({...a,trained:false}))};p=withProjectId({...p,updatedAt:new Date().toISOString()});cancelEvaluation();setReport(null);setTestRound(undefined);setTestValue(0);setCaptureSplit('train');setNegative(false);setTab('samples');stopCamera();void serial.disconnect();mqtt.reset();setSourceSize({width:640,height:480});setDuration(p.recordingDuration??3);p={...p,actions:p.actions.map((a,i)=>({...a,color:['#bdf1c9','#bcd7ff','#f4c5af','#d5c6ff','#f3df9c'].includes(a.color)?COLORS[i%COLORS.length]:a.color}))};setProject(p.learning==='coordinates'?null:p);setCoordinateProject(p.learning==='coordinates'?p:null);setSelected(p.actions[0]?.id??'');setMode(p.mode);setPage(p.learning==='coordinates'?'coordinates':'studio');setNotice('');setLogs([]);setSignal(null);}
+  function finishLeaving(){
+    setLeaveWarning(false);
+    cancelEvaluation();stopCamera();void serial.disconnect();mqtt.reset();
+    setProject(null);setCoordinateProject(null);setAudioProject(null);setObjectProject(null);
+    setPage('home');
+  }
+  async function returnHome(){
+    const flush=saveGuard.current;
+    if(flush){
+      const success=await flush();
+      if(saveGuard.current!==flush)return;
+      if(!success){setLeaveWarning(true);return;}
+    }
+    finishLeaving();
+  }
+  async function openStored(category:InputCategory,id:string){
+    const request=++opening.current;
+    setImportError('');
+    try{
+      if(category==='tracking'){
+        const latest=await getProject(id);
+        if(request!==opening.current)return;
+        if(!latest)throw new Error('项目不存在。');
+        enter(latest);
+      }else if(category==='vision'){
+        const latest=listObjectProjects().find(p=>p.id===id);
+        if(!latest)throw new Error('项目不存在。');
+        setObjectProject(latest);setPage('objects');
+      }else{
+        const latest=listAudioProjects().find(p=>p.id===id);
+        if(!latest)throw new Error('项目不存在。');
+        setAudioProject(latest);setPage('audio');
+      }
+      setExisting(true);setHomeLibrary(category);setNotice('');
+    }catch(error){
+      if(request!==opening.current)return;
+      setImportError(error instanceof Error&&error.message==='项目不存在。'?error.message:'项目列表读取失败。');
+      if(category==='tracking')void refreshTracking();else refreshMedia(category);
+    }
+  }
+  async function renameStored(name:string){
+    if(!renaming)return;
+    const {kind,id}=renaming;
+    if(page==='studio'&&project?.id===id){
+      update(p=>({...p,name}));
+      return;
+    }
+    if(kind==='tracking'){
+      try{await renameProject(id,name);}finally{await refreshTracking();}
+    }else{
+      const category=kind==='audio'?'audio':'vision';
+      try{await withLibraryLock(category,()=>kind==='audio'?renameAudioProject(id,name):renameObjectProject(id,name));}
+      finally{refreshMedia(category);}
+    }
+  }
+  function enter(p:Project) {setMobileActions(false);setMobileDetails(true);setFeatureGuide(false);setInteractionGuide(null);setMediaGuide(null);if(deferredHandLearning(p)){cancelEvaluation();stopCamera();void serial.disconnect();mqtt.reset();setProject(null);setCoordinateProject(null);setDeferredProject(p);setPage('deferred');setNotice('');return;}if((p.learning??'dynamic')==='dynamic'&&p.lab===undefined&&!p.labBaseline)p={...p,lab:{...LAB_DEFAULTS},actions:p.actions.map(a=>({...a,trained:false}))};p=withProjectId(p);cancelEvaluation();setReport(null);setTestRound(undefined);setTestValue(0);setCaptureSplit('train');setNegative(false);setTab('samples');stopCamera();void serial.disconnect();mqtt.reset();setSourceSize({width:640,height:480});setDuration(p.recordingDuration??3);p={...p,actions:p.actions.map((a,i)=>({...a,color:['#bdf1c9','#bcd7ff','#f4c5af','#d5c6ff','#f3df9c'].includes(a.color)?COLORS[i%COLORS.length]:a.color}))};setProject(p.learning==='coordinates'?null:p);setCoordinateProject(p.learning==='coordinates'?p:null);setSelected(p.actions[0]?.id??'');setMode(p.mode);setPage(p.learning==='coordinates'?'coordinates':'studio');setNotice('');setLogs([]);setSignal(null);}
   function recordEvent(a:Action,manual:boolean,result?:string) {setLogs(l=>[{name:a.name,time:new Date().toLocaleTimeString(language==='zh'?'zh-CN':'en-US',{hour12:false}),manual,result},...l].slice(0,6));}
   function showSignal(a:Action,result:'matched'|'sent'|'failed'){if(signalTimer.current)clearTimeout(signalTimer.current);setSignal({id:a.id,result});signalTimer.current=setTimeout(()=>setSignal(null),900);}
   function execute(a:Action,manual=false) {if(projectRef.current?.learning==='continuous'){const value=a.controlValue??0;a={...a,serial:{...a.serial??DEFAULT_MESSAGE,text:valueMessage(a.serial?.text??'',value)},mqtt:{...a.mqtt??DEFAULT_MQTT_MESSAGE,payload:valueMessage(a.mqtt?.payload??'',value)}};}
@@ -250,15 +300,37 @@ function App() {
   function requestCategory(category:'tracking'|'objects'|'audio',name:string){const items=category==='tracking'?trackingProjects:category==='objects'?objectProjects:audioProjects;const ids=items.flatMap(p=>p.id?[p.id]:[]);if(ids.length)requestDelete({kind:'category',name,bulk:{category,ids}});}
   async function confirmDelete() {
     if(!deletion||deleting)return;
-    if(deletion.bulk){const {category,ids}=deletion.bulk;setDeleting(true);try{if(category==='tracking'&&project?.id&&ids.includes(project.id)){if(saveTimer.current)clearTimeout(saveTimer.current);setProject(null);stopCamera();}const failed=await deleteBatch(ids,category==='tracking'?deleteProject:category==='objects'?deleteObjectProject:deleteAudioProject);await refreshTracking();refreshObjects();setAudioProjects(listAudioProjects());setDeletion(null);setNotice(failed.length?t('有 {0} 个项目未删除，请重试。',failed.length):t('已删除该分类的全部项目。'));}finally{setDeleting(false);}return;}
-
-    if(deletion.id?.startsWith('audio:')){try{deleteAudioProject(deletion.id.slice(6));setAudioProjects(listAudioProjects());setDeletion(null);}catch{setNotice('声音项目删除失败。');}return;}
-    if(deletion.id?.startsWith('object:')){try{deleteObjectProject(deletion.id.slice(7));refreshObjects();setDeletion(null);}catch{setNotice('物体检测项目删除失败。');}return;}
+    if(deletion.bulk){
+      const {category,ids}=deletion.bulk;
+      setDeleting(true);
+      try{
+        const remove=category==='tracking'?deleteProject:category==='objects'?deleteObjectProject:deleteAudioProject;
+        const failed=category==='tracking'?await deleteBatch(ids,remove)
+          :await withLibraryLock(category==='audio'?'audio':'vision',()=>deleteBatch(ids,remove));
+        if(category==='tracking')await refreshTracking();
+        else refreshMedia(category==='objects'?'vision':'audio');
+        setDeletion(null);
+        setNotice(failed.length?t('有 {0} 个项目未删除，请重试。',failed.length):t('已删除该分类的全部项目。'));
+      }catch{setDeletion(null);setImportError('本地删除失败。');}
+      finally{setDeleting(false);}
+      return;
+    }
     if(deletion.kind==='project'){
-      setDeleting(true);const target=deletion.id??projectRef.current?.id;const current=projectRef.current;const isCurrent=current?.id===target;
-      if(isCurrent){if(saveTimer.current)clearTimeout(saveTimer.current);setProject(null);stopCamera();void serial.disconnect();mqtt.reset();}
-      try{await deleteProject(target);await refreshTracking();if(isCurrent)setPage('home');setDeletion(null);setNotice('项目已从本地移除，已导出的项目文件不受影响。');}
-      catch(e){if(isCurrent)setProject(current);setNotice('删除失败：'+(e instanceof Error?e.message:String(e)));}
+      setDeleting(true);
+      try{
+        const id=deletion.id;
+        if(id?.startsWith('audio:')){
+          await withLibraryLock('audio',()=>deleteAudioProject(id.slice(6)));
+          refreshMedia('audio');
+        }else if(id?.startsWith('object:')){
+          await withLibraryLock('vision',()=>deleteObjectProject(id.slice(7)));
+          refreshMedia('vision');
+        }else{
+          await deleteProject(id??projectRef.current?.id);
+          if(page==='studio')finishLeaving();else await refreshTracking();
+        }
+        setDeletion(null);setNotice('项目已从本地移除，已导出的项目文件不受影响。');
+      }catch{setDeletion(null);setNotice('本地删除失败。');}
       finally{setDeleting(false);}
     }else if(deletion.kind==='action'){
       const remaining=projectRef.current?.actions.filter(a=>a.id!==deletion.id)??[];
@@ -538,7 +610,23 @@ function App() {
   async function importFile(file?:File) {
     if(!file)return;
     setImportError('');
-    try{if(file.size>256_000_000)throw new Error('项目文件不能超过 256 MB。');const raw=JSON.parse(await file.text());if(raw?.kind==='audio'){setAudioProject({...cleanAudioProject(raw),id:uid()});setPage('audio');}else if(raw?.kind==='objects'){setObjectProject({...cleanObjectProject(raw),id:uid()});setPage('objects');}else {const imported={...trackingProjectFile(validateProject(raw)),id:uid()};if(deferredHandLearning(imported))await saveProject(imported);enter(imported);}}catch(e){const message=e instanceof SyntaxError?'无法读取项目文件。':e instanceof Error?e.message:'无法读取项目文件。';if(page==='home')setImportError(message);else setNotice(message);}
+    const request=++opening.current;
+    try{
+      if(file.size>256_000_000)throw new Error('项目文件不能超过 256 MB。');
+      const raw=JSON.parse(await file.text());
+      if(request!==opening.current)return;
+      setExisting(false);
+      if(raw?.kind==='audio'){
+        setAudioProject({...cleanAudioProject(raw),id:uid()});setHomeLibrary('audio');setPage('audio');
+      }else if(raw?.kind==='objects'){
+        setObjectProject({...cleanObjectProject(raw),id:uid()});setHomeLibrary('vision');setPage('objects');
+      }else{
+        const imported={...trackingProjectFile(validateProject(raw)),id:uid(),updatedAt:new Date().toISOString()};
+        if(deferredHandLearning(imported))await saveProject(imported,null);
+        if(request!==opening.current)return;
+        setHomeLibrary('tracking');enter(imported);
+      }
+    }catch(e){const message=e instanceof SyntaxError?'无法读取项目文件。':e instanceof Error?e.message:'无法读取项目文件。';if(page==='home')setImportError(message);else setNotice(message);}
     if(fileRef.current)fileRef.current.value='';
   }
   shortcut.current=e=>{
@@ -621,7 +709,7 @@ function App() {
   </>;
   return <div className={page==='home'?'app home-page':'app'}>
     <input ref={fileRef} type="file" accept=".json,application/json" className="sr-only" tabIndex={-1} onChange={e=>void importFile(e.target.files?.[0])}/>
-    <header className="topbar"><button className="brand" onClick={()=>{cancelEvaluation();stopCamera();void serial.disconnect();mqtt.reset();setPage('home');}} aria-label={t("返回首页")}><span className="brand-mark"><Activity size={21}/></span><strong>Platform</strong></button><div className="top-right"><LanguageSwitch/><span className="local-badge"><span/>{page==='objects'?t("云端 API"):t("本地运行")}</span><span className="version">{t("版本")} {PREVIEW_VERSION}</span>{import.meta.env.MODE !== 'desktop' && <form method="post" action="/auth/logout" onSubmit={()=>{window.dispatchEvent(new Event('motion-stop'));cancelEvaluation();stopCamera();void serial.disconnect();mqtt.reset();}}><button className="text-button" type="submit">{t("退出")}</button></form>}</div></header>
+    <header className="topbar"><button className="brand" onClick={()=>void returnHome()} aria-label={t("返回首页")}><span className="brand-mark"><Activity size={21}/></span><strong>Platform</strong></button><div className="top-right"><LanguageSwitch/><span className="local-badge"><span/>{page==='objects'?t("云端 API"):t("本地运行")}</span><span className="version">{t("版本")} {PREVIEW_VERSION}</span>{import.meta.env.MODE !== 'desktop' && <form method="post" action="/auth/logout" onSubmit={()=>{window.dispatchEvent(new Event('motion-stop'));cancelEvaluation();stopCamera();void serial.disconnect();mqtt.reset();}}><button className="text-button" type="submit">{t("退出")}</button></form>}</div></header>
     {notice&&<div className="notice" role="status"><AlertCircle size={17}/><span>{messageT(notice)}</span><button className="icon-button" onClick={()=>setNotice('')} aria-label={t("关闭提示")}><X size={16}/></button></div>}
     {page==='home'&&<><main className="project-home">
       <div className="home-title">
@@ -647,10 +735,10 @@ function App() {
         </button>)}
       </div>
       <div className="library-grid">
-      <ProjectLibrary id="home-library-tracking" status={trackingLoad} mobileActive={homeLibrary==='tracking'} onCreate={()=>openCreate('tracking')} icon={Activity} title="动作追踪" onDeleteAll={()=>requestCategory('tracking','动作追踪')} empty="暂无追踪项目" items={trackingProjects.map(p=>({id:p.id,name:p.name,detail:t(MODES[p.mode].name)+' · '+t(libraryMethods[learningMode(p)])+(deferredHandLearning(p)?' · '+t('已暂存'):'')}))} onOpen={id=>{const p=trackingProjects.find(p=>p.id===id);if(p)enter(p);}} onRename={id=>{const p=trackingProjects.find(p=>p.id===id);if(p)setRenaming({kind:'tracking',id,name:p.name});}} onDelete={id=>{const p=trackingProjects.find(p=>p.id===id);if(p)requestDelete({kind:'project',id,name:p.name});}}/>
-      <ProjectLibrary id="home-library-vision" status={libraryErrors.vision?'error':'ready'} mobileActive={homeLibrary==='vision'} onCreate={()=>openCreate('vision')} icon={Camera} title="视觉识别" onDeleteAll={()=>requestCategory('objects','视觉识别')} empty="暂无视觉识别项目" items={objectProjects.map(p=>({id:p.id,name:p.name,detail:t(p.task==='count'?'人数与物体计数':p.task==='condition'?'自定义视觉条件':'物体检测 · API')+' · '+p.label}))} onOpen={id=>{const p=objectProjects.find(p=>p.id===id);if(p){setNotice('');setObjectProject(p);setPage('objects');}}} onRename={id=>{const p=objectProjects.find(p=>p.id===id);if(p)setRenaming({kind:'objects',id,name:p.name});}} onDelete={id=>{const p=objectProjects.find(p=>p.id===id);if(p)requestDelete({kind:'project',id:'object:'+id,name:p.name});}}/>
+      <ProjectLibrary id="home-library-tracking" status={trackingLoad} mobileActive={homeLibrary==='tracking'} onCreate={()=>openCreate('tracking')} icon={Activity} title="动作追踪" onDeleteAll={()=>requestCategory('tracking','动作追踪')} empty="暂无追踪项目" items={trackingProjects.map(p=>({id:p.id,name:p.name,detail:t(MODES[p.mode].name)+' · '+t(libraryMethods[learningMode(p)])+(deferredHandLearning(p)?' · '+t('已暂存'):'')}))} onOpen={id=>void openStored('tracking',id)} onRename={id=>{const p=trackingProjects.find(p=>p.id===id);if(p)setRenaming({kind:'tracking',id,name:p.name});}} onDelete={id=>{const p=trackingProjects.find(p=>p.id===id);if(p)requestDelete({kind:'project',id,name:p.name});}}/>
+      <ProjectLibrary id="home-library-vision" status={libraryErrors.vision?'error':'ready'} mobileActive={homeLibrary==='vision'} onCreate={()=>openCreate('vision')} icon={Camera} title="视觉识别" onDeleteAll={()=>requestCategory('objects','视觉识别')} empty="暂无视觉识别项目" items={objectProjects.map(p=>({id:p.id,name:p.name,detail:t(p.task==='count'?'人数与物体计数':p.task==='condition'?'自定义视觉条件':'物体检测 · API')+' · '+p.label}))} onOpen={id=>void openStored('vision',id)} onRename={id=>{const p=objectProjects.find(p=>p.id===id);if(p)setRenaming({kind:'objects',id,name:p.name});}} onDelete={id=>{const p=objectProjects.find(p=>p.id===id);if(p)requestDelete({kind:'project',id:'object:'+id,name:p.name});}}/>
 
-      <ProjectLibrary id="home-library-audio" status={libraryErrors.audio?'error':'ready'} mobileActive={homeLibrary==='audio'} onCreate={()=>openCreate('audio')} icon={AudioLines} title="声音识别" onDeleteAll={()=>requestCategory('audio','声音识别')} empty="暂无声音项目" items={audioProjects.map(p=>({id:p.id,name:p.name,detail:t(audioTitle(p.task))}))} onOpen={id=>{const p=audioProjects.find(p=>p.id===id);if(p){setAudioProject(p);setPage('audio');}}} onRename={id=>{const p=audioProjects.find(p=>p.id===id);if(p)setRenaming({kind:'audio',id,name:p.name});}} onDelete={id=>{const p=audioProjects.find(p=>p.id===id);if(p)requestDelete({kind:'project',id:'audio:'+id,name:p.name});}}/>
+      <ProjectLibrary id="home-library-audio" status={libraryErrors.audio?'error':'ready'} mobileActive={homeLibrary==='audio'} onCreate={()=>openCreate('audio')} icon={AudioLines} title="声音识别" onDeleteAll={()=>requestCategory('audio','声音识别')} empty="暂无声音项目" items={audioProjects.map(p=>({id:p.id,name:p.name,detail:t(audioTitle(p.task))}))} onOpen={id=>void openStored('audio',id)} onRename={id=>{const p=audioProjects.find(p=>p.id===id);if(p)setRenaming({kind:'audio',id,name:p.name});}} onDelete={id=>{const p=audioProjects.find(p=>p.id===id);if(p)requestDelete({kind:'project',id:'audio:'+id,name:p.name});}}/>
       </div>
       <LearnLinks onOpen={id=>{setNotice('');setGuideId(id);setPage('learn');}}/>
     </main>
@@ -661,18 +749,19 @@ function App() {
         </footer></>}
     {page==='learn'&&<LearnPage guideId={guideId} onSelect={setGuideId} onBack={()=>setPage('home')}/>}
     {page==='deferred'&&deferredProject&&<DeferredHandProject project={deferredProject} onBack={()=>{setDeferredProject(null);setPage('home');}}/>}
-    {page==='create' &&<main className="create-page"><button className="text-button create-back" aria-label={t("返回首页")} onClick={()=>setPage('home')}><ArrowLeft size={16}/>{t("返回首页")}</button><div className="create-heading"><div className="create-title-row"><h1>{t("新建项目")}</h1><p className="output-summary">{t("通过 Serial 连接 Arduino、MQTT 连接 ESP32，或通过 OSC 桥接连接接收软件。")}</p></div></div><label className="project-name">{t("项目名称")}<input maxLength={80} value={name} onChange={e=>setCustomName(e.target.value)} placeholder={t("给你的交互起个名字")}/></label><CreateChoices category={inputCategory} onCategory={setInputCategory} mode={mode} onMode={setMode} learning={learning} onLearning={setLearning} handTracking={handTracking} onHandTracking={setHandTracking} modes={MODES} visual={visualTask} onVisual={setVisualTask} audio={audioTask} onAudio={setAudioTask} footer={<button className="primary" disabled={!name.trim()||!inputCategory} onClick={()=>{if(!inputCategory)return;if(inputCategory==='audio'){setAudioProject(newAudioProject(name.trim(),audioTask));setPage('audio');setMediaGuide(audioTask);return;}if(inputCategory==='vision'){setObjectProject({...newObjectProject(name.trim(),visualTask),task:visualTask,minCount:1});setPage('objects');setMediaGuide(visualTask);}else {enter({schemaVersion:1,name:name.trim(),mode,learning,...newTrackingRules(mode,learning),...(mode==='hand'&&learning==='dynamic'?{handPath:'palm' as const}:{}),...(learning==='coordinates'?{coordinates:createCoordinates(mode,handTracking==='single'?'single':'dual')}:{}),feature:learning==='dynamic'?(mode==='hand'?'path':'both'):'shape',actions:(learning==='continuous'?[{...makeAction(),name:t(mode==='hand'?'握拳':mode==='face'?'闭嘴':'站立'),controlValue:0},{...makeAction(1),name:t(mode==='hand'?'张掌':mode==='face'?'张嘴':'下蹲'),controlValue:1}]:[makeAction()]),updatedAt:new Date().toISOString()});if(learning==='dynamic')setFeatureGuide(true);else setInteractionGuide(learning);}}}>{t("进入工作台")}<ArrowRight size={18}/></button>}/></main>}
-    {page==='coordinates'&&coordinateProject&&<CoordinateStudio initial={coordinateProject} onExplain={()=>setInteractionGuide('coordinates')} onBack={()=>setPage('home')}/>}
-    {page==='audio'&&audioProject&&<AudioStudio initial={audioProject} onBack={()=>setPage('home')} onSaved={()=>setAudioProjects(listAudioProjects())}/>}
-    {page==='objects'&&objectProject&&<ObjectStudio initial={objectProject} onBack={()=>setPage('home')} onSaved={()=>refreshObjects()}/>}
-    {page==='studio'&&project&&<main style={{'--frame-ratio':camera==='on'?sourceSize.width/sourceSize.height:16/9} as React.CSSProperties} className={"studio hand-control "+(isRegion?"region-studio":"")+(cameraLayout?" camera-layout":"")+(mobileTrackingStudio?' mobile-hand-studio':'')+(mobileHandDynamic?' mobile-hand-dynamic':'')+(mobileActions?' mobile-actions-open':'')+(mobileDetails?' mobile-details-open':'')}><div className="project-toolbar"><div><button className="toolbar-back" aria-label={t("工作空间")} title={t("工作空间")} onClick={()=>{cancelEvaluation();stopCamera();void serial.disconnect();mqtt.reset();setPage('home');}}><ArrowLeft size={19}/></button><h1 title={project.name}>{project.name}</h1><button className="toolbar-rename" aria-label={t('重命名')} title={t('重命名')} disabled={inProgress||running} onClick={()=>setRenaming({kind:'tracking',id:project.id!,name:project.name})}><Pencil size={15}/></button><span className="tag">{t(MODES[project.mode].name)}</span>{project.handTracking&&<span className="tag">{t(project.handTracking==='single'?'单手':project.handTracking==='dual'?'双手':'混合')}</span>}<span className="tag learning-badge">{isRegion?t(isRelation?"动作关系":"区域与停留"):isContinuous?t('连续控制'):isPose?t("姿态分类"):t("动态动作")}</span>{learningMode(project)!=='dynamic'&&<button type="button" className="text-button interaction-explain" disabled={inProgress||running} onClick={()=>setInteractionGuide(learningMode(project) as HandDemoKind)}>{t('动画示意')}</button>}{!isRegion&&!isContinuous&&!isPose&&<FeatureChoices inline recommended={project.recommendedFeature} hand={project.mode==='hand'} value={project.feature} disabled={inProgress||running} onChange={chooseFeature} onExplain={()=>setFeatureGuide(true)}/>}</div>{isRegion?<div className="workflow" aria-label={t('规则设置流程')}><span className="done-step"><b>1</b><span className="step-label">{t('选择检测点')}</span></span><i/><span className={running?'done-step':'active-step'}><b>2</b><span className="step-label">{t(isRelation?'设置关系':'设置区域')}</span></span><i/><span className={running?'active-step':''}><b>3</b><span className="step-label">{t('运行交互')}</span></span></div>:<div className="workflow"><span className="done-step"><b>1</b><span className="step-label">{t("选择输入")}</span></span><i/><span className={positive?'done-step':'active-step'}><b>2</b><span className="step-label">{t("录制示例")}</span></span><i/><span className={action?.trained?'done-step':positive?'active-step':''}><b>3</b><span className="step-label">{t("训练动作")}</span></span><i/><span className={running?'active-step':''}><b>4</b><span className="step-label">{t("运行交互")}</span></span></div>}<div className="toolbar-actions"><span className="save-state"><Check size={13}/>{messageT(saved)}</span>{projectTools}</div></div>
+    {page==='create' &&<main className="create-page"><button className="text-button create-back" aria-label={t("返回首页")} onClick={()=>setPage('home')}><ArrowLeft size={16}/>{t("返回首页")}</button><div className="create-heading"><div className="create-title-row"><h1>{t("新建项目")}</h1><p className="output-summary">{t("通过 Serial 连接 Arduino、MQTT 连接 ESP32，或通过 OSC 桥接连接接收软件。")}</p></div></div><label className="project-name">{t("项目名称")}<input maxLength={80} value={name} onChange={e=>setCustomName(e.target.value)} placeholder={t("给你的交互起个名字")}/></label><CreateChoices category={inputCategory} onCategory={setInputCategory} mode={mode} onMode={setMode} learning={learning} onLearning={setLearning} handTracking={handTracking} onHandTracking={setHandTracking} modes={MODES} visual={visualTask} onVisual={setVisualTask} audio={audioTask} onAudio={setAudioTask} footer={<button className="primary" disabled={!name.trim()||!inputCategory} onClick={()=>{if(!inputCategory)return;setExisting(false);setHomeLibrary(inputCategory);setImportError('');if(inputCategory==='audio'){setAudioProject(newAudioProject(name.trim(),audioTask));setPage('audio');setMediaGuide(audioTask);return;}if(inputCategory==='vision'){setObjectProject({...newObjectProject(name.trim(),visualTask),task:visualTask,minCount:1});setPage('objects');setMediaGuide(visualTask);}else {enter({schemaVersion:1,name:name.trim(),mode,learning,serialBaudRate:115200,...newTrackingRules(mode,learning),...(mode==='hand'&&learning==='dynamic'?{handPath:'palm' as const}:{}),...(learning==='coordinates'?{coordinates:createCoordinates(mode,handTracking==='single'?'single':'dual')}:{}),feature:learning==='dynamic'?(mode==='hand'?'path':'both'):'shape',actions:(learning==='continuous'?[{...makeAction(),name:t(mode==='hand'?'握拳':mode==='face'?'闭嘴':'站立'),controlValue:0},{...makeAction(1),name:t(mode==='hand'?'张掌':mode==='face'?'张嘴':'下蹲'),controlValue:1}]:[makeAction()]),updatedAt:new Date().toISOString()});if(learning==='dynamic')setFeatureGuide(true);else setInteractionGuide(learning);}}}>{t("进入工作台")}<ArrowRight size={18}/></button>}/></main>}
+    {page==='coordinates'&&coordinateProject&&<CoordinateStudio initial={coordinateProject} existing={existing} guard={saveGuard} onExplain={()=>setInteractionGuide('coordinates')} onBack={returnHome}/>}
+    {page==='audio'&&audioProject&&<AudioStudio initial={audioProject} existing={existing} guard={saveGuard} onBack={returnHome} onSaved={()=>refreshMedia('audio')}/>}
+    {page==='objects'&&objectProject&&<ObjectStudio initial={objectProject} existing={existing} guard={saveGuard} onBack={returnHome} onSaved={p=>p?refreshMedia('vision'):finishLeaving()}/>}
+    {page==='studio'&&project&&<main style={{'--frame-ratio':camera==='on'?sourceSize.width/sourceSize.height:16/9} as React.CSSProperties} className={"studio hand-control "+(isRegion?"region-studio":"")+(cameraLayout?" camera-layout":"")+(mobileTrackingStudio?' mobile-hand-studio':'')+(mobileHandDynamic?' mobile-hand-dynamic':'')+(mobileActions?' mobile-actions-open':'')+(mobileDetails?' mobile-details-open':'')}><div className="project-toolbar"><div><button className="toolbar-back" aria-label={t("工作空间")} title={t("工作空间")} onClick={()=>void returnHome()}><ArrowLeft size={19}/></button><h1 title={project.name}>{project.name}</h1><button className="toolbar-rename" aria-label={t('重命名')} title={t('重命名')} disabled={inProgress||running} onClick={()=>setRenaming({kind:'tracking',id:project.id!,name:project.name})}><Pencil size={15}/></button><span className="tag">{t(MODES[project.mode].name)}</span>{project.handTracking&&<span className="tag">{t(project.handTracking==='single'?'单手':project.handTracking==='dual'?'双手':'混合')}</span>}<span className="tag learning-badge">{isRegion?t(isRelation?"动作关系":"区域与停留"):isContinuous?t('连续控制'):isPose?t("姿态分类"):t("动态动作")}</span>{learningMode(project)!=='dynamic'&&<button type="button" className="text-button interaction-explain" disabled={inProgress||running} onClick={()=>setInteractionGuide(learningMode(project) as HandDemoKind)}>{t('动画示意')}</button>}{!isRegion&&!isContinuous&&!isPose&&<FeatureChoices inline recommended={project.recommendedFeature} hand={project.mode==='hand'} value={project.feature} disabled={inProgress||running} onChange={chooseFeature} onExplain={()=>setFeatureGuide(true)}/>}</div>{isRegion?<div className="workflow" aria-label={t('规则设置流程')}><span className="done-step"><b>1</b><span className="step-label">{t('选择检测点')}</span></span><i/><span className={running?'done-step':'active-step'}><b>2</b><span className="step-label">{t(isRelation?'设置关系':'设置区域')}</span></span><i/><span className={running?'active-step':''}><b>3</b><span className="step-label">{t('运行交互')}</span></span></div>:<div className="workflow"><span className="done-step"><b>1</b><span className="step-label">{t("选择输入")}</span></span><i/><span className={positive?'done-step':'active-step'}><b>2</b><span className="step-label">{t("录制示例")}</span></span><i/><span className={action?.trained?'done-step':positive?'active-step':''}><b>3</b><span className="step-label">{t("训练动作")}</span></span><i/><span className={running?'active-step':''}><b>4</b><span className="step-label">{t("运行交互")}</span></span></div>}<div className="toolbar-actions"><ProjectSaveStatus status={saveStatus}/>{projectTools}</div></div>
+      <ProjectSaveIssue status={saveStatus} exportDraft={inProgress?undefined:exportProject}/>
 
             {mobileTrackingStudio&&<div className="mobile-action-row">
         <button type="button" className="secondary" aria-controls="tracking-actions" aria-expanded={mobileActions} disabled={inProgress} onClick={()=>setMobileActions(v=>!v)}>
             <span>{t(isRegion?mobileLearningLabel:isContinuous?'当前目标':'当前动作')}</span><strong>{action?.name??t('添加动作')}</strong>
             {isContinuous&&action&&<span>{(action.controlValue??0).toFixed(2)}</span>}<ChevronRight size={16}/>
         </button>
-        <span className="mobile-save-state">{messageT(saved)}</span>
+        <ProjectSaveStatus status={saveStatus} mobile/>
       </div>}
       <div className="workspace"><aside className="actions-panel" id="tracking-actions"><div className="panel-title"><h2>{t(isContinuous?"目标姿态":"我的动作")}</h2><span>{project.actions.length.toString().padStart(2,'0')}</span></div><div className="action-list">{!project.actions.length&&<p className="no-actions">{t("暂无动作，请点击“添加动作”。")}</p>}{project.actions.map((a,i)=><ActionItem key={a.id} action={a} index={i} selected={selected===a.id} rule={isRegion}  disabled={inProgress||(isContinuous&&running)} renameDisabled={running} controlValue={isContinuous?a.controlValue??0:undefined} onSelect={()=>{setMobileActions(false);setSelected(a.id);if(project.handTracking){setFrame(null);smooth.current=null;}}} onRename={name=>update(p=>({...p,actions:p.actions.map(item=>item.id===a.id?{...item,name}:item)}))}/>)}</div><button hidden={isRegion&&project.actions.length>0} className="add-action" disabled={inProgress||project.actions.length>=12} onClick={()=>{stopRun();const a={...makeAction(project.actions.length,project.actions.map(a=>a.name)),...(project.handTracking?{handCount:project.handTracking==='dual'?2 as const:1 as const,hand:'any' as const}:{})};update(p=>({...p,actions:[...p.actions,a]}));setSelected(a.id);setMobileActions(false);if(project.handTracking)setFrame(null);}}><Plus size={16}/>{t('添加动作')}</button>{project.handTracking&&action&&<div className="hand-action-scope"><label className="field">{t('使用哪只手')}<select aria-label={t('动作使用哪只手')} value={action.hand??'any'} disabled={inProgress||running||!!action.samples.length} onChange={e=>{stopRun();handInput.current.reset();controlHand.current=undefined;setFrame(null);editAction(a=>({...a,hand:e.target.value as 'any'|'left'|'right'}));}}><option value="any">{t('任意一只')}</option><option value="left">{t('仅左手')}</option><option value="right">{t('仅右手')}</option></select></label>{!!action.samples.length&&<small>{t('已有示范的手别已保留。')}</small>}</div>}{!isRegion&&action&&<div className="hand-target-edit">{isContinuous&&targetSetting}<button className="icon-button" aria-label={t("删除动作 {0}",action.name)} disabled={inProgress||running} onClick={()=>requestDelete({kind:'action',name:action.name,id:action.id})}><Trash2 size={15}/></button></div>}<div className="input-mode"><Camera size={17}/><span>{t("摄像头输入")}<small>{t("单人 · 本机处理")}</small></span></div></aside>
       <section className="center-panel"><div className="camera-heading"><div ref={cameraHeadingRef}><h2>{t("实时画面")}</h2><span className={'camera-state '+(camera==='on'&&(project.handTracking?visibleHands>0:isRegion?ruleTargetVisible:!!frame)?'is-on':'')}><span/>{camera==='loading'?(cameraLoadingText||t("正在加载模型")):camera==='on'?project.handTracking?t(visibleHands===2?'双手已检测':visibleHands===1?'单手已检测':'等待手部'):(isRegion?ruleTargetVisible:!!frame)?t("追踪中"):!isRegion&&project.mode==='pose'&&previewPoints.length?t("身体已检测 · 全身不完整"):t("模型已就绪 · 等待目标"):t("摄像头未开启")}</span></div>{camera==='on'&&<div className="camera-tools">{project.mode==='face'&&<button className="text-button" aria-pressed={denseFace} onClick={()=>setDenseFace(v=>!v)}>{t(denseFace?'简洁点位':'密集点位（高级）')}</button>}<button className="text-button" aria-pressed={pinnedPreview} onClick={()=>setPinnedPreview(v=>!v)}>{t(pinnedPreview?'自动小预览':'小预览')}</button><button className="text-button" onClick={stopCamera}><Square size={13}/>{t("关闭摄像头")}</button></div>}</div>{learningMode(project)==='dynamic'&&action&&<MotionComparison key={project.id+':'+action.id} action={action} mode={project.mode} feature={project.feature} frame={frame} camera={camera==='on'} headingRef={cameraHeadingRef} stage={stageRef} sourceSize={sourceSize} focus={project.focus} handPath={project.handPath} recording={recording||countdown!==null} onOpenChange={setComparisonOpen}/>}<div className="tracking-camera-stage"><div className="camera-view" ref={stageRef}><div className="camera-content" style={{inset:0}}><video ref={videoRef} autoPlay playsInline muted onLoadedMetadata={e=>{const v=e.currentTarget;setSourceSize({width:v.videoWidth||640,height:v.videoHeight||480});}}/>{camera==='on'&&<canvas ref={trackedImage} aria-hidden="true" style={{position:'absolute',inset:0,width:'100%',height:'100%',transform:'scaleX(-1)'}}/>}{(!comparisonOpen||project.feature==='path')&&<Skeleton points={previewPoints} mode={project.mode} hidePoints={project.mode==='hand'&&camera==='on'&&!comparisonOpen} focus={isRegion?(isRelation?(project.relation?.points??defaultRelationPoints(project.mode)):[project.region?.point??(project.mode==='face'?1:0)]):(project.focus??recommendedPoints(project.mode))}/>}{camera==='on'&&!comparisonOpen&&<PointPicker dense={denseFace} compact={cameraLayout} pair={isRelation} points={project.handTracking?(frame?.points.slice(0,21)??[]):previewPoints} mode={project.mode} selected={!isRegion?(project.focus??recommendedPoints(project.mode)):isRelation?(project.relation?.points??defaultRelationPoints(project.mode)):(project.region?.point!==undefined?[project.region.point]:project.mode==='pose'?[]:[project.mode==='hand'?0:1])} region={!isRegion||isRelation?undefined:project.region??DEFAULT_REGION} onSelect={choosePoint}/>}{isRegion&&!isRelation&&<div className="dwell-region" style={{left:(project.region??DEFAULT_REGION).x*100+'%',top:(project.region??DEFAULT_REGION).y*100+'%',width:(project.region??DEFAULT_REGION).width*100+'%',height:(project.region??DEFAULT_REGION).height*100+'%'}}/>}</div>{camera!=='on'&&<CameraPlaceholder loading={camera==='loading'} status={cameraLoadingText} error={cameraStartupError} hint={project.handTracking&&actionHandKey(project,action??project.actions[0])==='dual'?'将双手完整放入画面，保持手指清晰可见。':MODES[project.mode].hint} onStart={()=>void startCamera()}/>}{camera==='on'&&<><div className="camera-hud"><span><span className="live-dot"/>LIVE</span><span>{ms}{t("ms / 检测")}{fallback?t("· 兼容模式"):''}</span></div>{!isRegion&&!comparisonOpen&&!running&&!inProgress&&<div className="camera-point-hint">{t("点击画面中的点可添加或移除")}</div>}{!isRegion&&<CameraRecordingKeys recording={recording} preparing={countdown!==null} disabled={running||evaluating||!frame||!action||action.samples.length>=MAX_SAMPLES_PER_ACTION} onStart={startRecording} onSave={()=>finishRecording(true)} onCancel={cancelRecording}/>}<div className="camera-hint">{isRegion&&!previewPoints.length?t(project.mode==='hand'?'未检测到手部，请将手完整放入画面。':project.mode==='face'?'未检测到面部，请正对摄像头。':'未检测到身体，请进入画面。'):!isRegion&&project.focus?t('请让关注点及必要的参考点清晰可见。'):isRegion?t(isRelation?'选择 A 或 B，再点击画面中的骨骼点。':'点击骨骼点选择检测位置；红点进入区域后开始计时。'):project.mode==='pose'&&previewPoints.length&&!frame?t("已检测到身体。请让肩、髋、手腕、膝盖和脚踝清晰入镜后再录制。"):t(project.handTracking&&action&&actionHandKey(project,action)==='dual'?'将双手完整放入画面，保持手指清晰可见。':MODES[project.mode].hint)}</div></>}{countdown!==null&&<div className="countdown">{countdown}<small>{t("准备好你的动作")}</small></div>}{recording&&<div className="recording-banner"><span className="rec-dot"/>{t("正在录制")}{negative?t("负例"):t("示例")}<span>{(recordProgress*duration).toFixed(2)} / {duration.toFixed(2)} s</span><div style={{width:recordProgress*100+'%'}}/></div>}</div>
@@ -748,7 +837,8 @@ function App() {
     {featureGuide&&page==='studio'&&project&&learningMode(project)==='dynamic'&&<FeatureGuide handPath={project.handPath??'wrist'} mode={project.mode} value={project.feature} onClose={()=>setFeatureGuide(false)} onConfirm={feature=>{chooseFeature(feature);update(p=>({...p,recommendedFeature:feature}));setFeatureGuide(false);}}/>}
     {testReplay&&project&&<SampleEditor key={testReplay.id} sample={testReplay} mode={project.mode} onClose={()=>setTestReplay(null)}/>}
     {replay&&project&&<SampleEditor key={replay.id} sample={replay} mode={project.mode} onClose={()=>setReplay(null)} onApply={trimmed=>{stopRun();update(p=>({...p,actions:p.actions.map(a=>a.id===selected?trimActionSample(a,trimmed):a)}));setReplay(null);setNotice(trimmed.split==='test'?'测试录制已裁剪，请重新运行独立测试。':'训练录制已裁剪，请重新训练动作。');}}/>}
-    {renaming&&<RenameProjectDialog name={renaming.name} onClose={()=>setRenaming(null)} onSave={async name=>{if(renaming.kind==='audio'){const p=audioProjects.find(p=>p.id===renaming.id);if(!p)throw new Error('项目不存在。');saveAudioProject({...p,name});setAudioProjects(listAudioProjects());}else if(renaming.kind==='objects'){renameObjectProject(renaming.id,name);refreshObjects();}else{const p=trackingProjects.find(p=>p.id===renaming.id)??(project?.id===renaming.id?project:null);if(!p)throw new Error('项目不存在。');if(projectRef.current?.id===p.id){if(saveTimer.current)clearTimeout(saveTimer.current);setProject({...p,name,updatedAt:new Date().toISOString()});}await saveProject({...p,name,updatedAt:new Date().toISOString()});await refreshTracking();}}}/>}
+    {renaming&&<RenameProjectDialog name={renaming.name} onClose={()=>setRenaming(null)} onSave={renameStored}/>}
+    {leaveWarning&&<LeaveProjectDialog onCancel={()=>setLeaveWarning(false)} onDiscard={finishLeaving}/>}
 
 
     {deletion&&<ConfirmDelete title={deletion.bulk?t('删除{0}的全部 {1} 个项目？',t(deletion.name),deletion.bulk.ids.length):t("删除{0}？", deletion.kind==='project'?t("项目"):deletion.kind==='action'?t("动作"):t("录制"))} description={deletion.bulk?t('只删除此分类在本浏览器中保存的项目及示范，已导出的文件不受影响。'):`“${deletion.name}”${deletion.kind==='project'?t("及其本地动作和示例将被移除。已导出的项目文件不受影响。"):deletion.kind==='action'?t("及其全部录制将被移除，其他动作会保留。"):t("将被移除，该动作需要重新训练。")}`} busy={deleting} onCancel={()=>setDeletion(null)} onConfirm={()=>void confirmDelete()}/>}

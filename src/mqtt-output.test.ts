@@ -44,3 +44,34 @@ test('a late connect event cannot revive a rejected MQTT connection',async()=>{
  peer.connected=true;peer.emit('connect');assert.equal(connection.connected,false);assert.ok(!states.includes('connected'));
  await assert.rejects(connection.send({topic:'project/action',payload:'YES',qos:1}),/未连接/);
 });
+
+test('missing PUBACK closes the peer, notifies the panel once and never replays on reconnect',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const first=new FakePeer(),next=new FakePeer();
+  let ack=()=>{};
+  first.publish=(topic,payload,options,callback)=>{
+    first.packets.push({topic,payload,options});ack=()=>callback();
+  };
+  const peers=[first,next],states:string[]=[];
+  const connection=new MqttConnection(async()=>peers.shift()!);
+  const notify=(state:string)=>{states.push(state);};
+  const message={topic:'project/audio',payload:'START',qos:1} as const;
+  await connection.connect(config,'',notify);
+  const pending=assert.rejects(connection.send(message),/超时/);
+  t.mock.timers.tick(4999);
+  assert.equal(connection.connected,true);
+  t.mock.timers.tick(1);
+  await pending;
+  assert.equal(connection.connected,false);
+  assert.equal(first.connected,false);
+  assert.deepEqual(states,['connected','error']);
+  await assert.rejects(connection.send(message),/未连接/);
+  await connection.connect(config,'',notify);
+  ack();first.emit('close');
+  assert.equal(connection.connected,true);
+  assert.equal(next.packets.length,0);
+  assert.deepEqual(states,['connected','error','connected']);
+  await connection.send(message);
+  assert.deepEqual(next.packets,first.packets);
+  connection.disconnect();
+});

@@ -15,14 +15,14 @@ import {Skeleton} from './Skeleton';
 import {landmarkIds} from './region';
 import {landmarkLabel} from './landmark-labels';
 import {WorkspaceSettings} from './HandSettings';
-import {ProjectSaveStatus} from './ProjectSaveStatus';
+import {ProjectSaveStatus,ProjectSaveIssue,useProjectAutosave,type SaveGuard} from './ProjectSaveStatus';
 import {SerialPanel,useSerialOutput} from './SerialPanel';
 import {MqttPanel,useMqttOutput} from './MqttPanel';
 import {OscPanel,sendOsc} from './OscPanel';
 import {DEFAULT_MQTT_MESSAGE} from './mqtt-output';
 import {RenameProjectDialog} from './ProjectLibrary';
 
-export function CoordinateStudio({initial,onBack,onExplain}:{initial:Project;onBack:()=>void;onExplain?:()=>void}) {
+export function CoordinateStudio({initial,onBack,onExplain,existing=false,guard}:{initial:Project;existing?:boolean;guard?:SaveGuard;onBack:()=>void;onExplain?:()=>void}) {
   const [project,setProject]=useState(()=>({...initial,coordinates:lockCoordinateScope(initial.mode,initial.coordinates??{...defaultCoordinates(initial.mode),named:false})}));
   const config=project.coordinates??{...defaultCoordinates(project.mode),named:false};
   const action=project.actions[0];
@@ -40,8 +40,9 @@ export function CoordinateStudio({initial,onBack,onExplain}:{initial:Project;onB
   const [dirty,setDirty]=useState(false),[running,setRunning]=useState(false),[points,setPoints]=useState<Point[]>([]);
   const [circlePositions,setCirclePositions]=useState([{x:.3,y:.5},{x:.7,y:.5}]);
   const [values,setValues]=useState<CoordinateFrame|null>(null),[notice,setNotice]=useState(''),[output,setOutput]=useState('未运行');
-  const [saveError,setSaveError]=useState(''),[saved,setSaved]=useState(false),[renaming,setRenaming]=useState(false);
-  const queue=useRef<Promise<unknown>>(Promise.resolve()),revision=useRef(0),alive=useRef(true);
+  const [renaming,setRenaming]=useState(false);
+  const saveStatus=useProjectAutosave<Project>(project,existing,guard,(draft,expected)=>
+    saveProject(validateProject({...draft}),expected));
   const camera=useLandmarkCamera(project.mode,setPoints,config);
   const sampler=useRef(new CoordinateSampler(project.mode,config));
   const inFlight=useRef(false),epoch=useRef(0);
@@ -53,15 +54,8 @@ export function CoordinateStudio({initial,onBack,onExplain}:{initial:Project;onB
     setProject(p=>({...p,...patch,updatedAt:new Date().toISOString()}));
   }
   function editAction(patch:Partial<typeof action>){edit({actions:[{...action,...patch}]});}
-  useEffect(()=>{
-    const version=++revision.current;setSaved(false);
-    const snapshot=validateProject({...project});
-    queue.current=queue.current.catch(()=>{}).then(()=>saveProject(snapshot)).then(()=>{
-      if(alive.current&&version===revision.current){setSaved(true);setSaveError('');}
-    }).catch(()=>{if(alive.current&&version===revision.current)setSaveError('本地保存失败，请导出项目');});
-  },[project]);
   useEffect(()=>{sampler.current=new CoordinateSampler(project.mode,config);},[project.coordinates]);
-  useEffect(()=>{alive.current=true;return ()=>{alive.current=false;epoch.current++;};},[]);
+  useEffect(()=>()=>{epoch.current++;},[]);
   useEffect(()=>{if(camera.state!=='on')stop();},[camera.state]);
   async function send(frame:CoordinateFrame,override?:CoordinateConfig) {
     if(inFlight.current)return;
@@ -122,12 +116,13 @@ export function CoordinateStudio({initial,onBack,onExplain}:{initial:Project;onB
   };
   return <main className="object-studio coordinate-workspace mobile-hand-coordinates">
     <div className="object-toolbar">
-      <button className="toolbar-back" aria-label={t('工作空间')} onClick={async()=>{stop();await queue.current;onBack();}}><ArrowLeft size={19}/></button>
+      <button className="toolbar-back" aria-label={t('工作空间')} onClick={()=>{stop();onBack();}}><ArrowLeft size={19}/></button>
       <h1>{project.name}</h1><button className="toolbar-rename" aria-label={t('重命名')} onClick={()=>setRenaming(true)}><Pencil size={15}/></button>
       <span className="tag">{t(project.mode==='hand'?'手部追踪':project.mode==='face'?'面部追踪':'身体追踪')}</span><span className="tag">{t('坐标输出')}</span>{project.mode==='hand'&&<span className="tag">{t(dual?'双手':'单手')}</span>}
-      {onExplain&&<button type="button" className="text-button interaction-explain" disabled={running} onClick={onExplain}>{t('动画示意')}</button>}<div className="object-tools">{saved||saveError?<ProjectSaveStatus error={saveError}/>:<span className="save-state" role="status">{t('保存中…')}</span>}
+      {onExplain&&<button type="button" className="text-button interaction-explain" disabled={running} onClick={onExplain}>{t('动画示意')}</button>}<div className="object-tools"><ProjectSaveStatus status={saveStatus}/>
       <button className="secondary small" onClick={download}><Download size={15}/>{t('导出项目')}</button></div>
     </div>
+    <ProjectSaveIssue status={saveStatus}/>
     {(notice||camera.error)&&<p className="object-notice" role="alert">{messageT(notice||camera.error)}<button className="icon-button" aria-label={t('关闭提示')} onClick={()=>{setNotice('');camera.clearError();}}><X size={14}/></button></p>}
     <div className="object-grid coordinate-grid">
       <div className="mobile-coordinate-controls">

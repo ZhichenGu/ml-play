@@ -24,8 +24,10 @@ export interface MqttPeer {
   publish(topic:string,payload:string,options:{qos:0|1;retain:boolean},callback:(error?:Error)=>void):unknown;
 }
 type PeerFactory=(config:BrokerConfig,password:string)=>Promise<MqttPeer>;
+type StateListener=(state:'connected'|'idle'|'error',message:string)=>void;
 export class MqttConnection {
   private peer:MqttPeer|null=null;
+  private listener:StateListener|null=null;
   private generation=0;
   private cancelOpen:(()=>void)|null=null;
   private cancelSend:(()=>void)|null=null;
@@ -36,18 +38,18 @@ export class MqttConnection {
     return mqtt.connect(config.url,{manualConnect:true,username:config.username||undefined,password:password||undefined,clientId:config.clientId||`motion-${crypto.randomUUID().slice(0,12)}`,reconnectPeriod:0,connectTimeout:10000,queueQoSZero:false,clean:true,protocolVersion:4});
   }){}
   disconnect(){
-    this.generation++;this.connected=false;
+    this.generation++;this.connected=false;this.listener=null;
     const opening=this.cancelOpen;this.cancelOpen=null;opening?.();
     const sending=this.cancelSend;this.cancelSend=null;sending?.();
     const peer=this.peer;this.peer=null;peer?.end(true);
   }
-  async connect(config:BrokerConfig,password:string,onState:(state:'connected'|'idle'|'error',message:string)=>void):Promise<void>{
+  async connect(config:BrokerConfig,password:string,onState:StateListener):Promise<void>{
     validateBroker(config);
     if(config.passwordRequired&&!password)throw new Error('请重新输入本次会话的 MQTT 密码并保存配置。');
     this.disconnect();const gen=this.generation;
     const peer=await this.factory(config,password);
     if(gen!==this.generation){peer.end(true);throw new Error('连接已取消。');}
-    this.peer=peer;
+    this.peer=peer;this.listener=onState;
     await new Promise<void>((resolve,reject)=>{
       let settled=false;let encounteredError=false;
       const fail=(message:string)=>{if(settled)return;settled=true;clearTimeout(timer);this.cancelOpen=null;this.connected=false;peer.end(true);reject(new Error(message));};
@@ -68,7 +70,14 @@ export class MqttConnection {
     try{await new Promise<void>((resolve,reject)=>{
       let finished=false;
       const complete=(error?:Error)=>{if(finished)return;finished=true;clearTimeout(timer);this.cancelSend=null;error?reject(error):resolve();};
-      const timer=setTimeout(()=>{complete(new Error('MQTT 发送超时，连接已关闭，不会自动重发。'));this.disconnect();},5000);
+      const timer=setTimeout(()=>{
+        // disconnect() suppresses late events from this peer, including its close.
+        const notify=this.listener;
+        const reason='MQTT 发送超时，连接已关闭，不会自动重发。';
+        complete(new Error(reason));
+        this.disconnect();
+        notify?.('error',reason);
+      },5000);
       this.cancelSend=()=>complete(new Error('MQTT 连接已断开，本次发送未确认。'));
       try{peer.publish(message.topic,message.payload,{qos:message.qos,retain:false},error=>complete(error));}catch(e){complete(e instanceof Error?e:new Error(String(e)));}
     });}finally{this.sending=false;}

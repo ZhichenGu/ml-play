@@ -820,13 +820,26 @@ html:has(.studio) {overflow-anchor:none}
 .project-home .recent-card :is(strong,small) {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .project-home .recent-card:focus-visible :is(strong,small) {white-space:normal;overflow-wrap:anywhere}
 .project-home .library-status {padding:16px 14px;min-height:74px;color:var(--home-muted)}
-.project-home .library-status[role=alert],.home-import-error {color:#843e38}
-.home-import-error {
+.project-home .library-status[role=alert],.home-import-error,.project-save-issue {color:#843e38}
+.home-import-error,.project-save-issue {
   display:flex;align-items:center;gap:8px;margin-bottom:12px;padding-inline:10px;
   border:1px solid #e7cbc8;border-radius:7px;background:#fcf6f5;
 }
 .home-import-error > span {flex:1;min-width:0;overflow-wrap:anywhere;padding-block:7px}
-.home-import-error > svg {flex:none}
+.home-import-error > svg,.project-save-issue > svg {flex:none}
+.project-save-issue {flex-wrap:wrap;padding-block:6px;font-size:14px;line-height:1.6;min-height:44px}
+.project-save-issue > span {flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
+.project-save-issue .compact-export {display:none}
+.delete-dialog form>div {flex-wrap:wrap}
+@media(pointer:coarse){
+ .project-save-issue button,.delete-dialog form>div>button,.camera-heading .motion-toggle {min-height:44px}
+}
+@media(max-width:600px) and (orientation:portrait) and (pointer:coarse) and (hover:none) {
+ .project-save-issue {margin:6px 0}
+ .project-save-issue > span {flex-basis:calc(100% - 30px)}
+ .project-save-issue .compact-export {display:inline-flex}
+ .mobile-hand-studio:has(.project-save-issue) .mobile-hand-project-tools > .secondary {display:none}
+}
 .home-import-error > button {flex:none;width:44px;height:44px}
 .project-home .library-empty {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;min-height:74px;gap:4px;padding:8px 10px 8px 14px}
 .project-home .library-grid .empty-projects {font-size:14px;color:var(--home-muted)}

@@ -1,3 +1,4 @@
+import {checkStoredProject,projectName,upsertProject} from './catalog';
 import {cleanOscTarget,type OscTarget} from './osc';
 import {validateBroker,validateMqttMessage,type BrokerConfig,type MqttMessage} from './mqtt-output';import {BAUD_RATES,type SerialMessage} from './serial';
 export type AudioTask='keyword'|'event'|'volume';
@@ -5,7 +6,17 @@ export type AudioProject={kind:'audio';version:1;id:string;name:string;task:Audi
 export function newAudioProject(name:string,task:AudioTask):AudioProject{return {kind:'audio',version:1,id:crypto.randomUUID(),name,task,target:task==='keyword'?'hello':'clapping',seconds:3,effect:'indicator',yes:task==='volume'?'{value}':'YES',no:'NO',sendNo:true,baud:115200,ending:'lf',mqtt:{topic:'project/audio',payload:task==='volume'?'{value}':'YES',qos:0}};}
 export function cleanAudioProject(raw:unknown):AudioProject{const p=raw as AudioProject;if(!p||p.kind!=='audio'||p.version!==1||typeof p.id!=='string'||!/^[-a-zA-Z0-9_]{1,100}$/.test(p.id)||!['keyword','event','volume'].includes(p.task)||!['indicator','serial','mqtt','osc'].includes(p.effect)||!BAUD_RATES.includes(p.baud)||!['none','lf','crlf'].includes(p.ending)||typeof p.sendNo!=='boolean'||!Number.isFinite(p.seconds)||p.seconds<1||p.seconds>10)throw new Error('声音项目无效。');for(const [v,n] of [[p.name,80],[p.target,120],[p.yes,512],[p.no,512]] as const)if(typeof v!=='string'||!v.trim()||v.length>n)throw new Error('声音项目无效。');if(p.provider!==undefined&&(!['openai','xfyun'].includes(p.provider)||(p.provider==='xfyun'&&p.task!=='keyword')))throw new Error('声音平台无效。');if(p.language!==undefined&&!['zh_cn','en_us'].includes(p.language))throw new Error('声音配置无效。');if(p.volumeMap!==undefined&&!validVolumeMap(p.volumeMap))throw new Error('音量映射设置无效。');if(p.reference!==undefined&&(p.task!=='event'||!validReference(p.reference)))throw new Error('参考音频无效。');validateMqttMessage(p.mqtt);const b=p.broker?validateBroker(p.broker):undefined;return {kind:'audio',version:1,id:p.id,name:p.name.trim(),task:p.task,provider:p.provider??'openai',language:p.language??'zh_cn',volumeMap:p.volumeMap?{inputLow:p.volumeMap.inputLow,inputHigh:p.volumeMap.inputHigh,outputLow:p.volumeMap.outputLow,outputHigh:p.volumeMap.outputHigh}:undefined,reference:p.reference?{audio:p.reference.audio,duration:p.reference.duration}:undefined,target:p.target,seconds:p.seconds,osc:p.osc===undefined?undefined:cleanOscTarget(p.osc),effect:p.effect,yes:p.yes,no:p.no,sendNo:p.sendNo,baud:p.baud,ending:p.ending,mqtt:{topic:p.mqtt.topic,payload:p.mqtt.payload,qos:p.mqtt.qos},broker:b?{url:b.url,username:b.username,clientId:b.clientId,passwordRequired:b.passwordRequired}:undefined};}
 const KEY='motion-audio-projects';export function listAudioProjects():AudioProject[]{const raw=localStorage.getItem(KEY);if(!raw)return [];const items=JSON.parse(raw);if(!Array.isArray(items))throw new Error('声音项目无效。');return items.map(cleanAudioProject);}
-export function saveAudioProject(p:AudioProject){const clean=cleanAudioProject(p);localStorage.setItem(KEY,JSON.stringify([clean,...listAudioProjects().filter(a=>a.id!==p.id)]));return clean;}
+export function saveAudioProject(p:AudioProject,expected:AudioProject|null=null){
+  const clean=cleanAudioProject(p),items=listAudioProjects();
+  checkStoredProject(items,clean.id,expected);
+  localStorage.setItem(KEY,JSON.stringify(upsertProject(items,clean)));
+  return clean;
+}
+export function renameAudioProject(id:string,name:string){
+  const current=listAudioProjects().find(p=>p.id===id);
+  if(!current)throw new Error('项目不存在。');
+  return saveAudioProject({...current,name:projectName(name)},current);
+}
 export function deleteAudioProject(id:string){localStorage.setItem(KEY,JSON.stringify(listAudioProjects().filter(p=>p.id!==id)));}
 export function rms(samples:Float32Array){return Math.sqrt(samples.reduce((n,v)=>n+v*v,0)/Math.max(1,samples.length));}
 export function wavBytes(chunks:Float32Array[],sampleRate:number){const length=chunks.reduce((n,a)=>n+a.length,0),b=new ArrayBuffer(44+length*2),v=new DataView(b);const str=(n:number,s:string)=>{for(let i=0;i<s.length;i++)v.setUint8(n+i,s.charCodeAt(i));};str(0,'RIFF');v.setUint32(4,36+length*2,true);str(8,'WAVE');str(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sampleRate,true);v.setUint32(28,sampleRate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,length*2,true);let i=44;for(const a of chunks)for(const f of a){const x=Math.max(-1,Math.min(1,f));v.setInt16(i,x<0?x*32768:x*32767,true);i+=2;}return new Uint8Array(b);}

@@ -10,14 +10,19 @@
 
 | 版本 | 入口与状态 |
 | --- | --- |
-| 网页版 | **[打开 Platform](https://ml-play.onrender.com/)**。无需安装，点击「访客进入」即可开始，可切换中英文。启用单密码入口与内置 DeepSeek 的部署可用密码登录，访客使用自己的 API Key。 |
-| macOS | [下载 Apple Silicon 0.107（DMG）](https://github.com/ZhichenGu/ml-play/releases/download/v0.107.0/Platform-0.107.0-macOS-arm64.dmg)。打开后将 Platform 拖入「应用程序」。已在 macOS 15.7.5 测试，尚未经过 Apple 公证。 |
-| Windows | [下载 Intel/AMD 64 位测试版（EXE）](https://github.com/ZhichenGu/ml-play/releases/download/v0.107.0/Platform-0.107.0-Windows-x64-Setup.exe)。安装包未签名，Windows 10 和 11 的真机安装与设备权限待测。 |
+| 网页版 | **[打开 Platform 0.132](https://ml-play.onrender.com/)**。无需安装，点击「访客进入」即可开始，可切换中英文。启用单密码入口与内置 DeepSeek 的部署可用密码登录，访客使用自己的 API Key。 |
+| macOS | [下载 Apple Silicon 0.132.0（DMG）](https://github.com/ZhichenGu/ml-play/releases/download/v0.132.0/Platform-0.132.0-macOS-arm64.dmg)。打开后将 Platform 拖入「应用程序」。已在 macOS 15.7.5 验证，使用临时签名，尚未经过 Apple 公证。 |
+| Windows | [下载 Intel/AMD x64 0.132.0 测试包（EXE）](https://github.com/ZhichenGu/ml-play/releases/download/v0.132.0/Platform-0.132.0-Windows-x64-Setup.exe)。安装包未签名。已核对解包、版本与内容，Windows 10 和 11 的安装、启动与设备权限仍待真机测试。 |
 
-[查看 v0.107.0 发布说明和校验文件](https://github.com/ZhichenGu/ml-play/releases/tag/v0.107.0)。此仓库网页版源码为 0.128，桌面安装包为 0.107。Windows 安装包供测试，尚未完成 Win10/Win11 真机验收。
+[查看 v0.132.0 发布说明](https://github.com/ZhichenGu/ml-play/releases/tag/v0.132.0) · [下载 SHA-256 校验清单](https://github.com/ZhichenGu/ml-play/releases/download/v0.132.0/SHA256SUMS.txt)
 
+### 0.132 保存与输出
 
-### 0.128 网页首页与访问配置
+- 多个标签页编辑同一项目时，检测到冲突会提示。保存失败可重试或导出当前草稿。升级前请先导出重要项目，关闭旧标签页，再进入新版。
+- MQTT 等待确认超时会断开，手动重连不会补发旧消息。编辑声音项目的消息会保留正在输入的主题。
+- 新追踪项目的串口默认使用 115200，旧项目保留已有设置，未指定时沿用 9600。请核对接收端波特率，并重新下载需要的 Processing、p5.js 和 ESP32-S3 示例。
+
+### 网页首页与访问配置
 
 正式站专用四位数密码和内置 DeepSeek Key 可在 Render 分别设置。密码登录后，DeepSeek 视觉项目默认使用内置 API，开始检测前仍须确认发送画面和使用平台额度。访客可直接进入，使用 API 时需提供自己的 Key。配置步骤见 [部署配置](docs/DEVELOPMENT.md#网页单密码与内置-deepseek)。
 
@@ -27,7 +32,7 @@
 
 正式网站与桌面安装包使用各自的发布版本。候选版的验证与待验事项见 [当前交互与验收](docs/当前交互与验收.md)。
 
-### 示意动画与动作对照（0.107）
+### 示意动画与动作对照
 
 新建手部、面部、身体、视觉或声音项目后，先看对应交互的示意动画；可暂停、重播，之后也能从标题旁重看。动态动作提供“只看整体轨迹／只看局部形变／形变＋整体轨迹”三张卡片：点击预览、确定应用，确认的方式显示“推荐”；关闭不应用。动画用于解释交互，不是真实识别结果，不调用 API、不生成示范或发送输出。
 
@@ -35,21 +40,19 @@
 
 标题旁可切换学习方式，改变后需重新训练，原示范保留。新建手部动态项目默认整体轨迹，用掌心中心表示整手移动；P 设置可另选食指尖或手腕，与关注哪些手指形变分开。旧项目保留原参考与规则；入门示例不同时会提示。首页每类项目支持确认后全部删除，已导出的文件不受影响。
 
-以上功能包含在 0.107 源码与桌面包中，网页以部署版本为准。
-
 ### 设置面板（0.98）
 
-P 设置面板按当前分类的内容调整高度，长内容可滚动；拖动顶部可手动调整，各分类在当前工作台会话内独立记忆高度。此更新包含在 0.107 桌面包中，网页以部署版本为准。
+P 设置面板按当前分类的内容调整高度，长内容可滚动；拖动顶部可手动调整，各分类在当前工作台会话内独立记忆高度。
 
 ### 手部交互范围（0.97）
 
-动作匹配、姿态分类、连续控制、区域停留和动作关系使用单手，并保持当前控制手，另一只手入镜不抢占；持续丢失后才允许接替。录制中检测到换手会取消该次录制，不保存混合示范。仅“直接输出手部坐标”提供单手/双手选择；单手自动追踪一只可用的手，不要求选择左右。创建时固定项目手数，工作台不重复切换；双手项目可选单手输出或双手输出，左右手独立输出。自动单手输出优先保持当前手，短暂遮挡暂停，持续离开后才由另一只接替；原手回来不抢占。双手/混合动作学习暂缓开放，0.84 实验项目和录制保留，可导出备份，不自动转换为单手项目。本版改动已合回本地源码，GitHub 与网页以推送和部署结果为准。桌面安装包为 0.107。
+动作匹配、姿态分类、连续控制、区域停留和动作关系使用单手，并保持当前控制手，另一只手入镜不抢占；持续丢失后才允许接替。录制中检测到换手会取消该次录制，不保存混合示范。仅“直接输出手部坐标”提供单手/双手选择；单手自动追踪一只可用的手，不要求选择左右。创建时固定项目手数，工作台不重复切换；双手项目可选单手输出或双手输出，左右手独立输出。自动单手输出优先保持当前手，短暂遮挡暂停，持续离开后才由另一只接替；原手回来不抢占。双手/混合动作学习暂缓开放，0.84 实验项目和录制保留，可导出备份，不自动转换为单手项目。
 
 ### 直接输出追踪坐标（0.97）
 
 手部、面部和身体追踪均可选择“直接输出坐标”。手部支持单手 21 点、双手 42 点和推荐组合，面部/身体当前最多四点。开启摄像头后选择所需点，按 P 设置平滑与发送频率；在输出方式中选 Serial、MQTT 或 OSC，打开居中窗口，为点命名并勾选 X/Y/Z，完成连接和测试后“应用并返回”，再点击“开始输出”。XY 与镜像预览一致，Z 为相对深度。项目自动保存在当前浏览器。
 
-本版“案例代码”已包含 Processing、openFrameworks、Max/MSP、p5.js 和 TouchDesigner 的教程、官方资料链接与下载。TouchDesigner 支持 OSC In CHOP、MQTT Client DAT 和 Serial DAT。接收项目、消息格式、串口链路说明与待验证项见[坐标案例说明](public/examples/coordinates/README.md)。网页版需下载新版 OSC 桥接。0.107 桌面包已包含单双手坐标、录制保护和标题栏学习方式切换。线上网页版本以部署结果为准。
+本版“案例代码”已包含 Processing、openFrameworks、Max/MSP、p5.js 和 TouchDesigner 的教程、官方资料链接与下载。TouchDesigner 支持 OSC In CHOP、MQTT Client DAT 和 Serial DAT。接收项目、消息格式、串口链路说明与待验证项见[坐标案例说明](public/examples/coordinates/README.md)。网页版需下载新版 OSC 桥接。
 
 ### 可以做什么
 
@@ -110,7 +113,7 @@ npm start
 
 ### 使用桌面版
 
-桌面版内含运行环境及手、脸、身体模型。追踪、训练和音量控制在本机运行，OSC 可直接向接收端发送。云端识别需要联网和自己的 API 凭证，MQTT 需要可访问的 Broker。网页项目迁移到桌面版时，先在网页「导出项目」，再在应用首页「打开项目」。本地 Mac 测试包使用临时签名，尚未通过 Apple 公证。Windows 测试包尚未签名。构建命令与各平台验收记录见[发布说明](docs/RELEASING.md)。
+桌面版内含运行环境及手、脸、身体模型。追踪、训练和音量控制在本机运行，OSC 可直接向接收端发送。云端识别需要联网和自己的 API 凭证，MQTT 需要可访问的 Broker。网页项目迁移到桌面版时，先在网页「导出项目」，再在应用首页「打开项目」。构建命令与各平台验收记录见[发布说明](docs/RELEASING.md)。
 
 ## English
 
@@ -120,14 +123,19 @@ A small tool inspired by Wekinator, built for interactive experiments with a cam
 
 | Edition | Availability |
 | --- | --- |
-| Web | **[Open Platform](https://ml-play.onrender.com/)** and choose **Continue as guest**. No installation required. Switch languages in the top-right corner. Deployments with password access and built-in DeepSeek enabled offer a password sign-in. Guests use their own API keys. |
-| macOS | [Download for Apple Silicon (DMG, 0.107)](https://github.com/ZhichenGu/ml-play/releases/download/v0.107.0/Platform-0.107.0-macOS-arm64.dmg). Open it and drag Platform into Applications. Tested on macOS 15.7.5. This build has not been notarized by Apple. |
-| Windows | [Download the Intel/AMD x64 preview (EXE)](https://github.com/ZhichenGu/ml-play/releases/download/v0.107.0/Platform-0.107.0-Windows-x64-Setup.exe). The installer is unsigned. Installation and device access on Windows 10 and 11 are awaiting real-device tests. |
+| Web | **[Open Platform 0.132](https://ml-play.onrender.com/)** and choose **Continue as guest**. No installation required. Switch languages in the top-right corner. Deployments with password access and built-in DeepSeek enabled offer a password sign-in. Guests use their own API keys. |
+| macOS | [Download for Apple Silicon (DMG, 0.132.0)](https://github.com/ZhichenGu/ml-play/releases/download/v0.132.0/Platform-0.132.0-macOS-arm64.dmg). Open the image and drag Platform into Applications. Tested on macOS 15.7.5. The app uses an ad hoc signature and has not been notarized by Apple. |
+| Windows | [Download the Intel/AMD x64 preview (EXE, 0.132.0)](https://github.com/ZhichenGu/ml-play/releases/download/v0.132.0/Platform-0.132.0-Windows-x64-Setup.exe). The installer is unsigned. The archive, version and contents were checked. Installation, launch and device permissions on Windows 10 and 11 still need testing on native systems. |
 
-[Read the v0.107.0 release notes and find the checksums](https://github.com/ZhichenGu/ml-play/releases/tag/v0.107.0). This repository contains web version 0.128. The desktop installers are version 0.107. The Windows installer is for testing and still awaits Windows 10/11 real-device validation.
+[Read the v0.132.0 release notes](https://github.com/ZhichenGu/ml-play/releases/tag/v0.132.0) · [Download SHA-256 checksums](https://github.com/ZhichenGu/ml-play/releases/download/v0.132.0/SHA256SUMS.txt)
 
+### Saving and output in 0.132
 
-### Web home and access in 0.128
+- Platform flags conflicting edits across tabs. Retry a failed save or export the draft. Before upgrading, export important projects and close tabs running the old version.
+- MQTT disconnects when an acknowledgement times out. Reconnecting does not replay old messages. Editing audio messages preserves the topic you entered.
+- New tracking projects default to 115200 baud. Older projects keep their settings and use 9600 if none was specified. Match the receiver’s baud rate and download the updated Processing, p5.js and ESP32-S3 examples as needed.
+
+### Web home and access
 
 Set the site's four-digit access code and built-in DeepSeek key separately in Render. After signing in with the code, DeepSeek vision projects default to the built-in API. Detection still requires consent to share images and use Platform's quota. Guests can enter directly and supply their own key to use the API. See [deployment configuration](docs/DEVELOPMENT.md#网页单密码与内置-deepseek).
 
@@ -137,7 +145,7 @@ Hand, face, and body tracking share a browser cache on phones and computers. The
 
 The website and desktop installers have separate release versions. See the [verification record](docs/当前交互与验收.md) for the preview checks and outstanding tests.
 
-### Illustrated guides and motion comparison (0.107)
+### Illustrated guides and motion comparison
 
 New hand, face, body, vision and audio projects open an illustrated guide with pause and replay controls; reopen it beside the title. Dynamic guides offer movement path, local shape, or both: click to preview and confirm to apply. The confirmed choice receives the Recommended label; closing discards the draft. Illustrations explain behavior, not real recognition results, and do not call APIs, create recordings or send output.
 
@@ -145,21 +153,19 @@ Dynamic hand, face and body projects include an amber Motion comparison control.
 
 Change the learning feature beside the title, then retrain; recordings remain intact. New dynamic hand projects default to movement path using the palm center. P settings can select the index fingertip or wrist separately from shape focus. Existing projects keep their reference and rules; a notice explains differences from starter examples. Each project category also supports deleting all its projects after confirmation; exported files are unaffected.
 
-These changes are included in the 0.107 source and desktop installers; the website depends on deployment.
-
 ### Settings panel (0.98)
 
-The P settings panel fits the current tab’s content, with scrolling for longer sections. Drag the top edge to resize; each tab remembers its height during the current workspace session. This update is included in the 0.107 desktop installers; the website depends on deployment.
+The P settings panel fits the current tab’s content, with scrolling for longer sections. Drag the top edge to resize; each tab remembers its height during the current workspace session.
 
 ### Hand interaction scope (0.97)
 
-Action matching, pose classification, continuous control, dwell and relation rules keep one active hand; a second hand does not preempt it. Handover follows sustained loss. A detected hand change during recording cancels the take instead of saving a mixed-hand example. Only direct coordinate output offers Single/Two hands. Single automatically tracks one available hand, without asking for left or right. Project capacity is fixed at creation. Two-hand projects offer single-hand or two-hand output, with independent channels. Automatic single-hand output keeps the current hand, pauses on brief occlusion and hands over only after sustained loss; the returning hand does not take control back. Two-hand/mixed learning is on hold. Existing 0.84 experimental projects and recordings remain exportable and are not converted into single-hand data. These changes are merged into the local source. The website version depends on deployment. Desktop installers are available at 0.107.
+Action matching, pose classification, continuous control, dwell and relation rules keep one active hand; a second hand does not preempt it. Handover follows sustained loss. A detected hand change during recording cancels the take instead of saving a mixed-hand example. Only direct coordinate output offers Single/Two hands. Single automatically tracks one available hand, without asking for left or right. Project capacity is fixed at creation. Two-hand projects offer single-hand or two-hand output, with independent channels. Automatic single-hand output keeps the current hand, pauses on brief occlusion and hands over only after sustained loss; the returning hand does not take control back. Two-hand/mixed learning is on hold. Existing 0.84 experimental projects and recordings remain exportable and are not converted into single-hand data.
 
 ### Direct tracking coordinates (0.97)
 
 Hand, face and body projects can stream coordinates directly. Hands support all 21 landmarks on one hand or all 42 on both hands, plus presets. Face and body currently support four landmarks. Press P for smoothing and rate settings; choose Serial, MQTT or OSC to open the naming window, name each point, choose X/Y/Z, connect and test, then Apply and return and Start output. XY follows the mirrored preview and Z is relative depth. Project settings save automatically in the current browser.
 
-The source version’s Examples section includes downloadable projects, guides and official references for Processing, openFrameworks, Max/MSP, p5.js and TouchDesigner. TouchDesigner supports OSC In CHOP, MQTT Client DAT and Serial DAT. See the [coordinate receiver guide](public/examples/coordinates/README.md) for formats, serial topology and pending receiver tests. Web OSC needs the updated bridge. The v0.107 desktop installers include single/two-hand coordinates, recording protection and the title-bar feature selector; the online web version depends on deployment.
+The source version’s Examples section includes downloadable projects, guides and official references for Processing, openFrameworks, Max/MSP, p5.js and TouchDesigner. TouchDesigner supports OSC In CHOP, MQTT Client DAT and Serial DAT. See the [coordinate receiver guide](public/examples/coordinates/README.md) for formats, serial topology and pending receiver tests. Web OSC needs the updated bridge.
 
 ### What it does
 

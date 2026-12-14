@@ -1,6 +1,6 @@
 import {cleanOscTarget,type OscTarget} from './osc';
 import {validDetectionRegion,type DetectionRegion} from './detection-region';
-import {withProjectId,upsertProject,projectName} from './catalog';
+import {checkStoredProject,withProjectId,upsertProject,projectName} from './catalog';
 import {t} from './i18n';
 import {validateBroker,validateMqttMessage,type BrokerConfig,type MqttMessage} from './mqtt-output';
 import {BAUD_RATES,type SerialMessage} from './serial';
@@ -20,13 +20,37 @@ export function cleanObjectProject(raw:unknown):ObjectProject{
  return {kind:'objects',version:1,id:x.id,region:x.region?{x:x.region.x,y:x.region.y,width:x.region.width,height:x.region.height}:undefined,maxRequests:x.maxRequests??30,name:x.name.trim(),task:x.task??'presence',minCount:x.minCount??1,provider:x.provider,model:x.model,label:x.label.trim(),description:x.description,interval:x.interval,confirmations:x.confirmations,osc:x.osc===undefined?undefined:cleanOscTarget(x.osc),effect:x.effect,yes:x.yes,no:x.no,sendNo:x.sendNo,baud:x.baud,ending:x.ending,broker:broker?{url:broker.url,username:broker.username,clientId:broker.clientId,passwordRequired:broker.passwordRequired}:undefined,mqtt:{topic:x.mqtt.topic,payload:x.mqtt.payload,qos:x.mqtt.qos}};
 }
 const STORAGE='motion-object-project';const LIBRARY='motion-object-projects';
-function readLibrary():ObjectProject[]{const raw=localStorage.getItem(LIBRARY);if(raw){const parsed=JSON.parse(raw);if(parsed.version!==1||!Array.isArray(parsed.projects))throw new Error('项目列表读取失败。');return parsed.projects.map((p:unknown)=>withProjectId(cleanObjectProject(p)));}const legacy=localStorage.getItem(STORAGE);if(!legacy)return [];const migrated=withProjectId(cleanObjectProject(JSON.parse(legacy)));writeLibrary([migrated]);localStorage.removeItem(STORAGE);return [migrated];}
+function readLibrary():ObjectProject[]{
+ const raw=localStorage.getItem(LIBRARY);
+ if(raw){
+  const parsed=JSON.parse(raw);
+  if(parsed.version!==1||!Array.isArray(parsed.projects))throw new Error('项目列表读取失败。');
+  const projects:ObjectProject[]=parsed.projects.map(cleanObjectProject);
+  if(projects.every(p=>p.id))return projects;
+  // Older entries without an ID need a stable key before the next lookup by ID.
+  // Validate the complete list first. A failed setItem leaves the original intact.
+  const migrated=projects.map(p=>withProjectId(p));
+  writeLibrary(migrated);
+  return migrated;
+ }
+ const legacy=localStorage.getItem(STORAGE);
+ if(!legacy)return [];
+ const migrated=withProjectId(cleanObjectProject(JSON.parse(legacy)));
+ writeLibrary([migrated]);
+ localStorage.removeItem(STORAGE);
+ return [migrated];
+}
 function writeLibrary(projects:ObjectProject[]){localStorage.setItem(LIBRARY,JSON.stringify({version:1,projects:projects.map(cleanObjectProject)}));}
 export function listObjectProjects(){return readLibrary();}
 export function loadObjectProject():ObjectProject|null{return readLibrary()[0]??null;}
-export function saveObjectProject(p:ObjectProject){const clean=withProjectId(cleanObjectProject(p));writeLibrary(upsertProject(readLibrary(),clean));return clean;}
+export function saveObjectProject(p:ObjectProject,expected:ObjectProject|null=null){
+  const clean=withProjectId(cleanObjectProject(p)),items=readLibrary();
+  checkStoredProject(items,clean.id,expected);
+  writeLibrary(upsertProject(items,clean));
+  return clean;
+}
 export function deleteObjectProject(id?:string){const items=readLibrary(),target=id??items[0]?.id;writeLibrary(items.filter(p=>p.id!==target));}
-export function renameObjectProject(id:string,name:string){const project=readLibrary().find(p=>p.id===id);if(!project)throw new Error('项目不存在。');return saveObjectProject({...project,name:projectName(name)});}
+export function renameObjectProject(id:string,name:string){const project=readLibrary().find(p=>p.id===id);if(!project)throw new Error('项目不存在。');return saveObjectProject({...project,name:projectName(name)},project);}
 export class PresenceGate{
  private committed:boolean|null=null;private candidate:boolean|null=null;private count=0;
  step(value:boolean,needed=1){if(this.candidate===value)this.count++;else{this.candidate=value;this.count=1;}if(this.count>=needed&&this.committed!==value){this.committed=value;return value;}return null;}

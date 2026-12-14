@@ -1,17 +1,16 @@
 # Platform 当前交接
 
-更新：2026-11-24。此文件只保留当前状态，新聊天先读本页及 AGENTS，再按任务选读源码；不要默认加载历史全文。
+更新于 2026-12-15。此文件只保留当前状态，新聊天先读本页及 AGENTS，再按任务选读源码；不要默认加载历史全文。
 
 ## 位置与版本
 
 | 对象 | 当前记录 |
 | --- | --- |
-| 唯一正式开发目录 | `/Users/zhichengu/Documents/GitHub/Wekinator_fork`，默认在跟踪 `origin/main` 的本地 `main` 开发。目前为本地候选 0.131 / package 0.131.0。 |
+| 唯一正式开发目录 | `/Users/zhichengu/Documents/GitHub/Wekinator_fork`，默认在跟踪 `origin/main` 的本地 `main` 开发。源码 0.132，安装包版本 0.132.0。 |
 | 旧预览归档 | `/Users/zhichengu/Documents/Codex/2026-11-11/platform-autosave-preview`，0.122；模拟 DeepSeek 和单密码入口原型 |
-| GitHub | [ml-play](https://github.com/ZhichenGu/ml-play) 的 `main` 已发布网页版 0.128，提交 [`12e1022038`](https://github.com/ZhichenGu/ml-play/commit/12e102203821416778f8b2bf05510d2d6a2ffab4)。 |
-| 线上 | [Platform 0.128](https://ml-play.onrender.com/) 于 2026-11-20 在 Render 上线。用户实测原四位数密码可登录，动态动作工作台显示「动作对照」按钮。 |
-| 桌面发布 | [GitHub v0.107.0](https://github.com/ZhichenGu/ml-play/releases/tag/v0.107.0)，Mac arm64 DMG、Windows x64 测试包、SHA256SUMS。Mac 从最终包复制至独立临时目录启动并重开验证，未替换 /Applications 旧版；Windows 真机待验 |
-| 桌面本地候选 | 0.128.0 Mac arm64 DMG 与 Windows x64 安装包位于 `desktop/out/release-0.128.0/`。Mac 实际启动和隔离数据测试通过，Windows 解包与版本核对通过。未发 GitHub Release。详见[发布说明](docs/RELEASING.md)。 |
+| GitHub | [ml-play 的 main](https://github.com/ZhichenGu/ml-play/tree/main) 为开发主线。[v0.132.0 源码](https://github.com/ZhichenGu/ml-play/tree/v0.132.0) 对应本次发布。 |
+| 线上 | [Platform 0.132](https://ml-play.onrender.com/) 由 Render 从 GitHub `main` 部署。保留原单密码登录和访客入口，本次未更改站点凭证或部署配置。 |
+| 桌面发布 | [GitHub v0.132.0](https://github.com/ZhichenGu/ml-play/releases/tag/v0.132.0) 提供 Mac arm64 DMG、Windows x64 测试包和 SHA256SUMS.txt。本地留存于 `desktop/out/release-0.132.0/`。Mac 已实测从 0.128 升级及重启，未公证。Windows 已验证解包和载荷一致性，未签名，Windows 10/11 均待真机验证。详见[发布记录](docs/RELEASING.md)。 |
 
 网页、桌面和本机不同端口不是同一项目库。换聊天沿用代码目录，无需复制仓库或迁移浏览器数据。不得把“已合回”当作“已部署/已打包”。
 
@@ -40,7 +39,11 @@ Platform 用相机/麦克风制作交互，结果输出状态灯、Serial、MQTT
 
 ## 验证与下一步
 
-0.131 本机网页 OSC 联调通过。在独立 Chrome 会话中用模拟摄像头和合成关键点操作区域停留项目，验证了手动发送、有效触发和重新进入。持续停留、丢点恢复及停止均未多发。随后用随包 Processing 草图验证手动发送和区域停留均触发实际画面变化。下一项为 Arduino 真实串口点灯，案例参数为 115200、`/success`、LF。详见[当前验收](docs/当前交互与验收.md#0131-processing-osc-示例联调)。
+0.132 包含下方 0.129 至 0.131 的修复。四个工作台已加入并发保存保护、失败重试和离开确认。MQTT 等待确认超时会断开并提示，声音项目编辑发送内容保留 Topic。新建追踪项目串口默认 115200，旧项目缺省仍用 9600。284 项测试、生产构建与中英文浏览器回归通过。详见[本地验收](docs/当前交互与验收.md#0132-保存与输出修复)。
+
+下一步先用 Arduino 测试 115200、`/success`、LF 点灯，再用 ESP32-S3 接同一 Broker 核对 Topic、消息与断线恢复。声音项目默认 `project/audio`，随包 MQTT 示例默认 `project/action`，联调前让两端一致。
+
+0.131 本机网页 OSC 联调通过。在独立 Chrome 会话中用模拟摄像头和合成关键点操作区域停留项目，验证了手动发送、有效触发和重新进入。持续停留、丢点恢复及停止均未多发。随后用随包 Processing 草图验证手动发送和区域停留均触发实际画面变化。详见[当前验收](docs/当前交互与验收.md#0131-processing-osc-示例联调)。
 
 0.131 本地候选修复视觉自动检测快速重复启动发出多条请求的问题。隔离 Chrome 与模拟上游核对访客和同意保护、单请求在途、次数上限、停止后忽略迟到结果、额度错误不重试。278 项测试与生产构建通过。未使用真实 Key、部署或重新打包。详见[当前验收](docs/当前交互与验收.md#0131-本地视觉-api-费用保护验收)。
 
@@ -70,7 +73,7 @@ Platform 用相机/麦克风制作交互，结果输出状态灯、Serial、MQTT
 
 0.107 合回：正式目录构建与 274 项测试（244 源码 + 30 服务端）通过；35 个实现/版本文件与预览逐字节一致。正式目录实际走新建→确认形变→动作对照→刷新重开，选择与推荐保留。预览已检查三类六种示意及动态切换/暂停/重播/保存，详见 [当前验收](docs/当前交互与验收.md)。
 
-这些不证明真人交叉遮挡准确率、物理 Serial/MQTT、全部创作软件或付费 API 成功。已知不可观测的换手、未验事项及候选工作见 [限制与待办](docs/KNOWN_ISSUES.md)。2026-11-16 经用户授权完成发布前检查与 v0.107.0 Release 上传：274 项测试、构建、八个 ZIP 校验、Mac 最终 DMG 启动/示意/重开项目保留、Windows 解包及 ASAR 一致性通过。安装包位于 `desktop/out/release-0.107.0/`。Mac 未公证，Windows 未签名且真机待验；本轮没有分支推送或部署。详细记录见 docs/RELEASING.md。
+这些不证明真人交叉遮挡准确率、物理 Serial/MQTT、全部创作软件或付费 API 成功。已知不可观测的换手、未验事项及候选工作见 [限制与待办](docs/KNOWN_ISSUES.md)。2026-11-16 经用户授权完成发布前检查与 v0.107.0 Release 上传：274 项测试、构建、八个 ZIP 校验、Mac 最终 DMG 启动/示意/重开项目保留、Windows 解包及 ASAR 一致性通过。历史包可在 GitHub 对应版本查看。Mac 未公证，Windows 未签名且真机待验；本轮没有分支推送或部署。详细记录见 docs/RELEASING.md。
 
 ## 按需阅读
 

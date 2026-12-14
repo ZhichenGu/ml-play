@@ -45,14 +45,16 @@ function receive(line){
       if('index_tip_x' in values)x=values.index_tip_x;
       if('index_tip_y' in values)y=values.index_tip_y;
       if('index_tip_z' in values)z=values.index_tip_z;
-      last=millis();
-      return;
+    }else{
+      if(!Array.isArray(frame.points))return;
+      const point=frame.points.find(p=>p.id===8);
+      if(!point)return;
+      if(!Number.isFinite(point.x)||!Number.isFinite(point.y)||point.z!==undefined&&!Number.isFinite(point.z))throw Error('Invalid coordinate number');
+      x=point.x;y=point.y;z=point.z??0;
     }
-    if(!Array.isArray(frame.points))return;
-    const point=frame.points.find(p=>p.id===8);
-    if(!point||!Number.isFinite(point.x)||!Number.isFinite(point.y)||point.z!==undefined&&!Number.isFinite(point.z))return;
-    x=point.x;y=point.y;z=point.z??0;last=millis();
-  }catch{statusText='Invalid coordinate message';}
+    last=millis();
+    if(statusText==='Invalid coordinate message')statusText='Subscribed';
+  }catch{if(statusText==='Subscribed')statusText='Invalid coordinate message';}
 }
 function draw(){
   background(245);fill(40);text(statusText,20,30);
