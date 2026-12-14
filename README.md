@@ -10,11 +10,15 @@
 
 | 版本 | 入口与状态 |
 | --- | --- |
-| 网页版 | **[打开 Platform 0.132](https://ml-play.onrender.com/)**。无需安装，点击「访客进入」即可开始，可切换中英文。启用单密码入口与内置 DeepSeek 的部署可用密码登录，访客使用自己的 API Key。 |
+| 网页版 | **[打开 Platform 0.133](https://ml-play.onrender.com/)**。无需安装，点击「访客进入」即可开始，可切换中英文。启用单密码入口与内置 DeepSeek 的部署可用密码登录，访客使用自己的 API Key。 |
 | macOS | [下载 Apple Silicon 0.132.0（DMG）](https://github.com/ZhichenGu/ml-play/releases/download/v0.132.0/Platform-0.132.0-macOS-arm64.dmg)。打开后将 Platform 拖入「应用程序」。已在 macOS 15.7.5 验证，使用临时签名，尚未经过 Apple 公证。 |
 | Windows | [下载 Intel/AMD x64 0.132.0 测试包（EXE）](https://github.com/ZhichenGu/ml-play/releases/download/v0.132.0/Platform-0.132.0-Windows-x64-Setup.exe)。安装包未签名。已核对解包、版本与内容，Windows 10 和 11 的安装、启动与设备权限仍待真机测试。 |
 
 [查看 v0.132.0 发布说明](https://github.com/ZhichenGu/ml-play/releases/tag/v0.132.0) · [下载 SHA-256 校验清单](https://github.com/ZhichenGu/ml-play/releases/download/v0.132.0/SHA256SUMS.txt)
+
+### 网页版 0.133 设置面板
+
+识别设置按操作分组，触发阈值和量程并排显示。手机上可以直接看到面板标题，中英文说明都做了精简。识别规则、项目格式和输出协议保持不变。桌面下载仍为 0.132.0。
 
 ### 0.132 保存与输出
 
@@ -123,11 +127,15 @@ A small tool inspired by Wekinator, built for interactive experiments with a cam
 
 | Edition | Availability |
 | --- | --- |
-| Web | **[Open Platform 0.132](https://ml-play.onrender.com/)** and choose **Continue as guest**. No installation required. Switch languages in the top-right corner. Deployments with password access and built-in DeepSeek enabled offer a password sign-in. Guests use their own API keys. |
+| Web | **[Open Platform 0.133](https://ml-play.onrender.com/)** and choose **Continue as guest**. No installation required. Switch languages in the top-right corner. Deployments with password access and built-in DeepSeek enabled offer a password sign-in. Guests use their own API keys. |
 | macOS | [Download for Apple Silicon (DMG, 0.132.0)](https://github.com/ZhichenGu/ml-play/releases/download/v0.132.0/Platform-0.132.0-macOS-arm64.dmg). Open the image and drag Platform into Applications. Tested on macOS 15.7.5. The app uses an ad hoc signature and has not been notarized by Apple. |
 | Windows | [Download the Intel/AMD x64 preview (EXE, 0.132.0)](https://github.com/ZhichenGu/ml-play/releases/download/v0.132.0/Platform-0.132.0-Windows-x64-Setup.exe). The installer is unsigned. The archive, version and contents were checked. Installation, launch and device permissions on Windows 10 and 11 still need testing on native systems. |
 
 [Read the v0.132.0 release notes](https://github.com/ZhichenGu/ml-play/releases/tag/v0.132.0) · [Download SHA-256 checksums](https://github.com/ZhichenGu/ml-play/releases/download/v0.132.0/SHA256SUMS.txt)
+
+### Web 0.133 · Settings
+
+Related controls are grouped together, with the threshold and its scale side by side. The panel title is now visible on phones, and the labels are shorter in both languages. Recognition, project files and output protocols are unchanged. Desktop downloads remain at 0.132.0.
 
 ### Saving and output in 0.132
 

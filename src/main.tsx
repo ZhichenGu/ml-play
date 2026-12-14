@@ -786,10 +786,28 @@ function App() {
         {captureSplit==='test'&&<label className="hand-test-value">{t('本次测试目标值')}{testValueSelect}</label>}
       </>}
       <WorkspaceSettings key={project.id} status={outputError?'error':outputPending?'pending':'ready'} sections={[
-        {label:isRegion?'规则设置':isContinuous?'检测部位':'识别设置',content:isRegion?<>{isRelation&&<RelationControls slot={pointSlot} onSlotChange={setPointSlot} value={project.relation??DEFAULT_RELATION} onChange={relation=>{stopRun();update(p=>({...p,relation}));}} disabled={running} mode={project.mode}/ >}{isRegion&&!isRelation&&<RegionControls value={project.region??DEFAULT_REGION} onChange={region=>{stopRun();update(p=>({...p,region}));}} disabled={running} mode={project.mode}/ >}</>:<>
+        {label:isRegion?'规则设置':isContinuous?'检测部位':'识别设置',maxAutoHeight:isRegion?undefined:740,content:isRegion?<>{isRelation&&<RelationControls slot={pointSlot} onSlotChange={setPointSlot} value={project.relation??DEFAULT_RELATION} onChange={relation=>{stopRun();update(p=>({...p,relation}));}} disabled={running} mode={project.mode}/ >}{isRegion&&!isRelation&&<RegionControls value={project.region??DEFAULT_REGION} onChange={region=>{stopRun();update(p=>({...p,region}));}} disabled={running} mode={project.mode}/ >}</>:<div className="recognition-settings">
           {focusSettings}
-          {!isContinuous&&<><div className="setting-section training-only"><div className="setting-heading"><span>{t("学习方式")}</span><span className="tiny-tag">{t(isPose?'静态':'动态')}</span></div><strong className="setting-main">{t(isPose?'姿态分类':'动态动作匹配')}</strong>{isPose?<div className="setting-heading hold-heading"><span>{t("稳定确认（秒）")}</span><DecimalInput label={t("姿态稳定确认时长")} disabled={inProgress||running} value={project.poseHoldSeconds??.35} min={.1} max={3} onChange={n=>update(p=>({...p,poseHoldSeconds:n}))}/></div>:null}</div>{action&&<div className="setting-section"><div className="setting-heading"><span>{t("触发阈值 / 100")}</span><DecimalInput label={t("触发阈值数值")} disabled={inProgress||running} value={action.threshold*100} min={50} max={98} onChange={n=>editAction(a=>({...a,threshold:n/100}))}/></div><input aria-label={t("触发阈值")} type="range" min=".5" max=".98" step=".0001" value={action.threshold} disabled={inProgress||running} onChange={e=>editAction(a=>({...a,threshold:+e.target.value}))}/><p>{t("阈值越高，动作需要越接近示范。当前未做独立校准。")}</p></div>}{(project.learning??'dynamic')==='dynamic'&&<LabPanel project={project} disabled={inProgress||running} onChange={lab=>{stopRun();cancelEvaluation();setReport(null);update(p=>({...p,lab,labBaseline:!lab,actions:p.actions.map(a=>({...a,trained:false}))}));}}/>}</>}
-        </>},
+          {!isContinuous&&<>
+            <div className="learning-summary">
+              <span>{t("学习方式")}</span>
+              <strong>{t(isPose?'姿态分类':'动态动作匹配')}</strong>
+            </div>
+            {isPose?<div className="setting-heading hold-heading"><span>{t("稳定确认（秒）")}</span><DecimalInput label={t("姿态稳定确认时长")} disabled={inProgress||running} value={project.poseHoldSeconds??.35} min={.1} max={3} onChange={n=>update(p=>({...p,poseHoldSeconds:n}))}/></div>:null}
+            {action&&<div className="setting-section threshold-control">
+              <div className="setting-heading">
+                <span>{t("触发阈值")}</span>
+                <div className="threshold-value">
+                  <DecimalInput label={t("触发阈值数值")} disabled={inProgress||running} value={action.threshold*100} min={50} max={98} onChange={n=>editAction(a=>({...a,threshold:n/100}))}/>
+                  <span>/ 100</span>
+                </div>
+              </div>
+              <input aria-label={t("触发阈值")} type="range" min=".5" max=".98" step=".0001" value={action.threshold} disabled={inProgress||running} onChange={e=>editAction(a=>({...a,threshold:+e.target.value}))}/>
+              <p>{t("值越高，匹配越严格。未做独立校准。")}</p>
+            </div>}
+            {(project.learning??'dynamic')==='dynamic'&&<LabPanel project={project} disabled={inProgress||running} onChange={lab=>{stopRun();cancelEvaluation();setReport(null);update(p=>({...p,lab,labBaseline:!lab,actions:p.actions.map(a=>({...a,trained:false}))}));}}/>}
+          </>}
+        </div>},
         ...(isRegion?[]:[{label:'录制时间',content:<div className="capture-settings">{timingSettings}</div>}]),
         {label:'输出方式',content:outputSettings??<p>{t('添加或选择一个动作后设置参数。')}</p>}
       ]}/>

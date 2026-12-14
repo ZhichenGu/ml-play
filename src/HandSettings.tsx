@@ -3,7 +3,7 @@ import {Settings2,X} from 'lucide-react';
 import {t} from './i18n';
 import {editableKeyTarget} from './trim';
 
-export function WorkspaceSettings({sections,status,attention}:{attention?:{index:number;label:string};sections:{label:string;content:ReactNode}[];status:'ready'|'pending'|'error'}) {
+export function WorkspaceSettings({sections,status,attention}:{attention?:{index:number;label:string};sections:{label:string;content:ReactNode;maxAutoHeight?:number}[];status:'ready'|'pending'|'error'}) {
   const outputIndex=sections.length-1;
   const attentionIndex=attention?.index??outputIndex;
   const [open,setOpen]=useState(false);
@@ -16,7 +16,7 @@ export function WorkspaceSettings({sections,status,attention}:{attention?:{index
   const sectionLabel=sections[tab]?.label??'';
   const [limit,setLimit]=useState(410);
   const minimum=Math.min(210,limit);
-  const height=Math.min(preferredHeights[sectionLabel]??Math.max(210,Math.min(600,contentHeight)),limit);
+  const height=Math.min(preferredHeights[sectionLabel]??Math.max(210,Math.min(sections[tab]?.maxAutoHeight??600,contentHeight)),limit);
   const drag=useRef<{id:number;offset:number}|null>(null);
   function resizeHeight(next:number) {
     setShowResizeHint(false);
@@ -124,9 +124,10 @@ export function WorkspaceSettings({sections,status,attention}:{attention?:{index
           onKeyDown={e=>{
             const next={ArrowUp:height+32,ArrowDown:height-32,Home:minimum,End:limit}[e.key];
             if(next!==undefined){e.preventDefault();resizeHeight(next);}
-          }}>
-          <strong>{t('设置')}</strong>{showResizeHint&&<small className="settings-resize-hint">{t('拖动顶部调整高度')}</small>}
-        </div><button type="button" className="icon-button" aria-label={t('关闭设置')} onClick={()=>close(true)}><X size={17}/></button></header>
+          }}/>
+        <strong>{t('设置')}</strong>
+        {showResizeHint&&<small className="settings-resize-hint">{t('拖动顶部调整高度')}</small>}
+        <button type="button" className="icon-button" aria-label={t('关闭设置')} onClick={()=>close(true)}><X size={17}/></button></header>
       <div role="tablist" aria-label={t('设置分类')}>{sections.map(({label:name},index)=><button key={name} ref={el=>{tabs.current[index]=el;}} type="button" role="tab" id={'setting-tab-'+index} aria-selected={tab===index} tabIndex={tab===index?0:-1} aria-controls={'hand-setting-'+index} onKeyDown={e=>navigate(e,index)} onClick={()=>setTab(index)}>
         {t(name)}{index===attentionIndex&&status!=='ready'&&<i className={'dock-dot '+status} aria-label={statusText}/>}
       </button>)}</div>

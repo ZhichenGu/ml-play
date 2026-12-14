@@ -6,10 +6,10 @@
 
 | 对象 | 当前记录 |
 | --- | --- |
-| 唯一正式开发目录 | `/Users/zhichengu/Documents/GitHub/Wekinator_fork`，默认在跟踪 `origin/main` 的本地 `main` 开发。源码 0.132，安装包版本 0.132.0。 |
+| 唯一正式开发目录 | `/Users/zhichengu/Documents/GitHub/Wekinator_fork`，默认在跟踪 `origin/main` 的本地 `main` 开发。源码 0.133，package 0.133.0。 |
 | 旧预览归档 | `/Users/zhichengu/Documents/Codex/2026-11-11/platform-autosave-preview`，0.122；模拟 DeepSeek 和单密码入口原型 |
-| GitHub | [ml-play 的 main](https://github.com/ZhichenGu/ml-play/tree/main) 为开发主线。[v0.132.0 源码](https://github.com/ZhichenGu/ml-play/tree/v0.132.0) 对应本次发布。 |
-| 线上 | [Platform 0.132](https://ml-play.onrender.com/) 由 Render 从 GitHub `main` 部署。保留原单密码登录和访客入口，本次未更改站点凭证或部署配置。 |
+| GitHub | [ml-play 的 main](https://github.com/ZhichenGu/ml-play/tree/main) 为开发主线。[v0.132.0 源码](https://github.com/ZhichenGu/ml-play/tree/v0.132.0) 对应现有桌面安装包。 |
+| 线上 | [Platform 0.133](https://ml-play.onrender.com/) 由 Render 从 GitHub `main` 部署。保留原单密码登录和访客入口，本次未更改站点凭证或部署配置。 |
 | 桌面发布 | [GitHub v0.132.0](https://github.com/ZhichenGu/ml-play/releases/tag/v0.132.0) 提供 Mac arm64 DMG、Windows x64 测试包和 SHA256SUMS.txt。本地留存于 `desktop/out/release-0.132.0/`。Mac 已实测从 0.128 升级及重启，未公证。Windows 已验证解包和载荷一致性，未签名，Windows 10/11 均待真机验证。详见[发布记录](docs/RELEASING.md)。 |
 
 网页、桌面和本机不同端口不是同一项目库。换聊天沿用代码目录，无需复制仓库或迁移浏览器数据。不得把“已合回”当作“已部署/已打包”。
@@ -38,6 +38,8 @@ Platform 用相机/麦克风制作交互，结果输出状态灯、Serial、MQTT
 保留原始录制、训练/测试/负例用途、稳定 ID、旧协议和隐式参考。双手/混合动作学习暂缓，旧实验项目只保留/导出。改变特征/关注点须使训练失效，不擅自改旧项目或全局调阈值。完整约束见 AGENTS。
 
 ## 验证与下一步
+
+0.133 仅更新网页版设置面板，统一字号、间距、状态和移动端短面板高度。英文按控件语境精简，保留单位、风险提示和原有数值精度。网页构建、284 项自动测试和中英文浏览器回归通过。GitHub Release 与桌面安装包沿用 0.132.0。见[面板验收](docs/当前交互与验收.md#0133-设置面板)。
 
 0.132 包含下方 0.129 至 0.131 的修复。四个工作台已加入并发保存保护、失败重试和离开确认。MQTT 等待确认超时会断开并提示，声音项目编辑发送内容保留 Topic。新建追踪项目串口默认 115200，旧项目缺省仍用 9600。284 项测试、生产构建与中英文浏览器回归通过。详见[本地验收](docs/当前交互与验收.md#0132-保存与输出修复)。
 
