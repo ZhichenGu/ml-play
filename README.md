@@ -11,20 +11,20 @@
 | 版本 | 入口与状态 |
 | --- | --- |
 | 网页版 | **[打开 Platform 0.134](https://ml-play.onrender.com/)**。无需安装，点击「访客进入」即可开始，可切换中英文。启用单密码入口与内置 DeepSeek 的部署可用密码登录，访客使用自己的 API Key。 |
-| macOS | [下载 Apple Silicon 0.132.0（DMG）](https://github.com/ZhichenGu/ml-play/releases/download/v0.132.0/Platform-0.132.0-macOS-arm64.dmg)。打开后将 Platform 拖入「应用程序」。已在 macOS 15.7.5 验证，使用临时签名，尚未经过 Apple 公证。 |
-| Windows | [下载 Intel/AMD x64 0.132.0 测试包（EXE）](https://github.com/ZhichenGu/ml-play/releases/download/v0.132.0/Platform-0.132.0-Windows-x64-Setup.exe)。安装包未签名。已核对解包、版本与内容，Windows 10 和 11 的安装、启动与设备权限仍待真机测试。 |
+| macOS | [下载 Apple Silicon 0.134.0（DMG）](https://github.com/ZhichenGu/ml-play/releases/download/v0.134.0/Platform-0.134.0-macOS-arm64.dmg)。打开后将 Platform 拖入「应用程序」。已在 macOS 15.7.5 验证从 0.132 升级和重启恢复。使用临时签名，未经 Apple 公证。 |
+| Windows | [下载 Intel/AMD x64 0.134.0 测试包（EXE）](https://github.com/ZhichenGu/ml-play/releases/download/v0.134.0/Platform-0.134.0-Windows-x64-Setup.exe)。未签名。已校验安装内容，并在 CrossOver 兼容环境验证项目导入和重启。Windows 10、11 真机安装、启动和设备权限仍待验证。 |
 
-[查看 v0.132.0 发布说明](https://github.com/ZhichenGu/ml-play/releases/tag/v0.132.0) · [下载 SHA-256 校验清单](https://github.com/ZhichenGu/ml-play/releases/download/v0.132.0/SHA256SUMS.txt)
+[查看 v0.134.0 发布说明](https://github.com/ZhichenGu/ml-play/releases/tag/v0.134.0) · [下载 SHA-256 校验清单](https://github.com/ZhichenGu/ml-play/releases/download/v0.134.0/SHA256SUMS.txt)
 
-### 网页版 0.134 项目与录制
+### 0.134 项目与录制
 
 首页的「导入项目」会从 JSON 创建独立副本。录制时可以更清楚地看到摄像头状态和下一步操作。手部短暂离开画面再回来时，已触发的姿态需要先解除才能再次触发。
 
-工作台按需加载，动态动作匹配更快。网页与桌面版各自保存项目，跨端使用请先导出再导入。桌面下载仍为 0.132.0。
+工作台按需加载，动态动作匹配更快。网页与桌面版各自保存项目，跨端使用请先导出再导入。
 
 ### 网页版 0.133 设置面板
 
-识别设置按操作分组，触发阈值和量程并排显示。手机上可以直接看到面板标题，中英文说明都做了精简。识别规则、项目格式和输出协议保持不变。桌面下载仍为 0.132.0。
+识别设置按操作分组，触发阈值和量程并排显示。手机上可以直接看到面板标题，中英文说明都做了精简。识别规则、项目格式和输出协议保持不变。
 
 ### 0.132 保存与输出
 
@@ -40,7 +40,7 @@
 
 手机与电脑的手部、面部和身体追踪共用浏览器模型缓存。首次使用某个追踪类型需加载该类型的模型；模型及共用运行文件仍在缓存中时，重开摄像头或关页后重开可直接初始化检测。预览和正式站的项目分开保存，可用导出与导入在两者之间迁移。
 
-正式网站与桌面安装包使用各自的发布版本。候选版的验证与待验事项见 [当前交互与验收](docs/当前交互与验收.md)。
+升级桌面版前请导出重要项目并退出旧版。详见[桌面版测试记录](docs/RELEASING.md)和[网页验收记录](docs/当前交互与验收.md)。
 
 ### 示意动画与动作对照
 
@@ -123,7 +123,7 @@ npm start
 
 ### 使用桌面版
 
-桌面版内含运行环境及手、脸、身体模型。追踪、训练和音量控制在本机运行，OSC 可直接向接收端发送。云端识别需要联网和自己的 API 凭证，MQTT 需要可访问的 Broker。网页项目迁移到桌面版时，先在网页「导出项目」，再在应用首页「打开项目」。构建命令与各平台验收记录见[发布说明](docs/RELEASING.md)。
+桌面版内含运行环境及手、脸、身体模型。追踪、训练和音量控制在本机运行，OSC 可直接向接收端发送。云端识别需要联网和自己的 API 凭证，MQTT 需要可访问的 Broker。网页项目迁移到桌面版时，先在网页「导出项目」，再在应用首页「导入项目」。构建命令与各平台验收记录见[发布说明](docs/RELEASING.md)。
 
 ## English
 
@@ -133,21 +133,21 @@ A small tool inspired by Wekinator, built for interactive experiments with a cam
 
 | Edition | Availability |
 | --- | --- |
-| Web | **[Open Platform 0.134](https://ml-play.onrender.com/)** and choose **Continue as guest**. No installation required. Switch languages in the top-right corner. Deployments with password access and built-in DeepSeek enabled offer a password sign-in. Guests use their own API keys. |
-| macOS | [Download for Apple Silicon (DMG, 0.132.0)](https://github.com/ZhichenGu/ml-play/releases/download/v0.132.0/Platform-0.132.0-macOS-arm64.dmg). Open the image and drag Platform into Applications. Tested on macOS 15.7.5. The app uses an ad hoc signature and has not been notarized by Apple. |
-| Windows | [Download the Intel/AMD x64 preview (EXE, 0.132.0)](https://github.com/ZhichenGu/ml-play/releases/download/v0.132.0/Platform-0.132.0-Windows-x64-Setup.exe). The installer is unsigned. The archive, version and contents were checked. Installation, launch and device permissions on Windows 10 and 11 still need testing on native systems. |
+| Web | **[Open Platform 0.134](https://ml-play.onrender.com/)** and choose **Guest**. No installation required. Switch languages in the top-right corner. Deployments with password access and built-in DeepSeek enabled offer a password sign-in. Guests use their own API keys. |
+| macOS | [Download for Apple Silicon (DMG, 0.134.0)](https://github.com/ZhichenGu/ml-play/releases/download/v0.134.0/Platform-0.134.0-macOS-arm64.dmg). Open the image and drag Platform into Applications. Upgrade from 0.132 and restart tested on macOS 15.7.5. The app uses an ad hoc signature and has not been notarized by Apple. |
+| Windows | [Download the Intel/AMD x64 preview (EXE, 0.134.0)](https://github.com/ZhichenGu/ml-play/releases/download/v0.134.0/Platform-0.134.0-Windows-x64-Setup.exe). The installer is unsigned. The package was verified. Project import and restart were tested in CrossOver. Installation, launch and device permissions on Windows 10 and 11 still need testing on native systems. |
 
-[Read the v0.132.0 release notes](https://github.com/ZhichenGu/ml-play/releases/tag/v0.132.0) · [Download SHA-256 checksums](https://github.com/ZhichenGu/ml-play/releases/download/v0.132.0/SHA256SUMS.txt)
+[Read the v0.134.0 release notes](https://github.com/ZhichenGu/ml-play/releases/tag/v0.134.0) · [Download SHA-256 checksums](https://github.com/ZhichenGu/ml-play/releases/download/v0.134.0/SHA256SUMS.txt)
 
-### Web 0.134 · Projects and recording
+### 0.134 · Projects and recording
 
 **Import project** creates a separate copy from a JSON file. Clearer camera and recording prompts show what to do next. If your hand briefly leaves the frame, release the pose before repeating it to trigger again.
 
-Workspaces load on demand, and dynamic motion matching is faster. The web and desktop apps store projects separately. Export and import a project to move it between them. Desktop downloads remain at 0.132.0.
+Workspaces load on demand, and dynamic motion matching is faster. The web and desktop apps store projects separately. Export and import a project to move it between them.
 
 ### Web 0.133 · Settings
 
-Related controls are grouped together, with the threshold and its scale side by side. The panel title is now visible on phones, and the labels are shorter in both languages. Recognition, project files and output protocols are unchanged. Desktop downloads remain at 0.132.0.
+Related controls are grouped together, with the threshold and its scale side by side. The panel title is now visible on phones, and the labels are shorter in both languages. Recognition, project files and output protocols are unchanged.
 
 ### Saving and output in 0.132
 
@@ -163,7 +163,7 @@ The desktop home shows all three project categories. On phones, switch between c
 
 Hand, face, and body tracking share a browser cache on phones and computers. The first use of a tracking type loads its model. When the model and shared runtime files are still cached, reopening the camera or page skips the download and initializes the detector. The preview and the live site store projects separately. Export and import projects to move them between sites.
 
-The website and desktop installers have separate release versions. See the [verification record](docs/当前交互与验收.md) for the preview checks and outstanding tests.
+Export important projects and quit the desktop app before upgrading. See the [desktop test results](docs/RELEASING.md) and [web checks](docs/当前交互与验收.md).
 
 ### Illustrated guides and motion comparison
 
@@ -232,7 +232,7 @@ Run checks with `npm test` and manage accounts with `npm run users`. Built with 
 
 ### Using the desktop edition
 
-The desktop app bundles its runtime and hand, face and body models. Tracking, training and volume control run locally. OSC sends directly to your receiver. Cloud recognition needs an internet connection and your own credentials. MQTT needs a reachable broker. To move a project from the web, choose **Export project** in the browser and **Open project** on the app’s home screen. The local Mac test build is ad hoc signed and has not been notarized. The Windows test installer is unsigned. See the [release notes and build instructions](docs/RELEASING.md).
+The desktop app bundles its runtime and hand, face and body models. Tracking, training and volume control run locally. OSC sends directly to your receiver. Cloud recognition needs an internet connection and your own credentials. MQTT needs a reachable broker. To move a project from the web, choose **Export project** in the browser and **Import project** on the app’s home screen. The Mac app is ad hoc signed and has not been notarized. The Windows test installer is unsigned. See the [release notes and build instructions](docs/RELEASING.md).
 
 
 

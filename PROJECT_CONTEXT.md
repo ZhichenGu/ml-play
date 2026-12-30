@@ -8,9 +8,9 @@
 | --- | --- |
 | 唯一正式开发目录 | `/Users/zhichengu/Documents/GitHub/Wekinator_fork`，默认在跟踪 `origin/main` 的本地 `main` 开发。当前源码 0.134，package 0.134.0。 |
 | 旧预览归档 | `/Users/zhichengu/Documents/Codex/2026-11-11/platform-autosave-preview`，0.122；模拟 DeepSeek 和单密码入口原型 |
-| GitHub | [ml-play 的 main](https://github.com/ZhichenGu/ml-play/tree/main) 为开发主线。[v0.132.0 源码](https://github.com/ZhichenGu/ml-play/tree/v0.132.0) 对应现有桌面安装包。 |
+| GitHub | [ml-play 的 main](https://github.com/ZhichenGu/ml-play/tree/main) 为开发主线。[v0.134.0 源码](https://github.com/ZhichenGu/ml-play/tree/v0.134.0) 对应现有桌面安装包。 |
 | 线上 | [Platform 0.134](https://ml-play.onrender.com/) 由 Render 从 GitHub `main` 部署。保留原单密码登录和访客入口，本次未更改站点凭证或部署配置。 |
-| 桌面发布 | [GitHub v0.132.0](https://github.com/ZhichenGu/ml-play/releases/tag/v0.132.0) 提供 Mac arm64 DMG、Windows x64 测试包和 SHA256SUMS.txt。安装包和校验清单从发布页下载。Mac 已实测从 0.128 升级及重启，未公证。Windows 已验证解包和载荷一致性，未签名，Windows 10/11 均待真机验证。详见[发布记录](docs/RELEASING.md)。 |
+| 桌面发布 | [GitHub v0.134.0](https://github.com/ZhichenGu/ml-play/releases/tag/v0.134.0) 提供 Mac arm64 DMG、Windows x64 测试包和 SHA256SUMS.txt。安装包和校验清单从发布页下载。本机 Mac 已从 0.132 升级并通过隔离数据重启检查，应用未经公证。Windows 未签名，已在 CrossOver 26.3 测试安装器备用检测、跨端导入与重启，Windows 10/11 真机待验。详见[发布记录](docs/RELEASING.md)。 |
 
 网页、桌面和本机不同端口不是同一项目库。换聊天沿用代码目录，无需复制仓库或迁移浏览器数据。不得把“已合回”当作“已部署/已打包”。
 
@@ -75,7 +75,7 @@ Platform 用相机/麦克风制作交互，结果输出状态灯、Serial、MQTT
 
 0.107 合回：正式目录构建与 274 项测试（244 源码 + 30 服务端）通过；35 个实现/版本文件与预览逐字节一致。正式目录实际走新建→确认形变→动作对照→刷新重开，选择与推荐保留。预览已检查三类六种示意及动态切换/暂停/重播/保存，详见 [当前验收](docs/当前交互与验收.md)。
 
-这些不证明真人交叉遮挡准确率、物理 Serial/MQTT、全部创作软件或付费 API 成功。已知不可观测的换手、未验事项及候选工作见 [限制与待办](docs/KNOWN_ISSUES.md)。2026-11-16 经用户授权完成发布前检查与 v0.107.0 Release 上传：274 项测试、构建、八个 ZIP 校验、Mac 最终 DMG 启动/示意/重开项目保留、Windows 解包及 ASAR 一致性通过。历史包可在 GitHub 对应版本查看。Mac 未公证，Windows 未签名且真机待验；本轮没有分支推送或部署。详细记录见 docs/RELEASING.md。
+这些不证明真人交叉遮挡准确率、物理 Serial/MQTT、全部创作软件或付费 API 成功。已知不可观测的换手、未验事项及候选工作见 [限制与待办](docs/KNOWN_ISSUES.md)。2026-11-16 经用户授权完成发布前检查与 v0.107.0 Release 上传：274 项测试、构建、八个 ZIP 校验、Mac 最终 DMG 启动/示意/重开项目保留、Windows 解包及 ASAR 一致性通过。历史版本可按源码标签追溯，当前安装包见上表。Mac 未公证，Windows 未签名且真机待验；本轮没有分支推送或部署。详细记录见 docs/RELEASING.md。
 
 ## 按需阅读
 

@@ -52,4 +52,4 @@ Python 只用于维护 ZIP 和测试下载的 Python 回调；Platform 使用和
 - [Max udpreceive 解码方式](https://docs.cycling74.com/reference/udpreceive/)
 - [Processing Serial](https://processing.org/reference/libraries/serial/)、[openFrameworks ofxOscReceiver](https://openframeworks.cc/documentation/ofxOsc/ofxOscReceiver/)
 - [MQTT.js 订阅确认](https://github.com/mqttjs/MQTT.js)、[EMQX Serverless 部署](https://docs.emqx.com/en/cloud/latest/create/serverless.html)
-- [0.79 桌面发布与验证范围](https://github.com/ZhichenGu/ml-play/releases/tag/v0.79.0)
+- [0.79 桌面发布与验证范围](RELEASING.md#v0790--2026-11-13)

@@ -2,16 +2,22 @@
 
 README 回答“今天能用哪个版本”；一个 GitHub Release 对应一个版本，记录“这一版改了什么、该下载哪个文件、实际在哪跑过”。网页版可以单独发版，不必等桌面版。按用户授权选择正式发布或预发布；发布标签不能替代各平台验收。未验证的平台附件明确标为测试包，不能宣称兼容性通过。推送、发布及可能的自动部署须在授权范围内完成。
 
-## 0.134 网页版 · 2026-12-30
+## v0.134.0 网页与桌面发布 · 2026-12-30
 
-- [打开 Platform](https://ml-play.onrender.com/)。首页明确区分导入副本和打开已有项目，完善录制提示、旧项目保护及手部短时丢失后的重复触发保护。
-- 三个工作台按需加载，优化动态匹配和静态资源传输。六个相机运行时文件由构建过程从锁定的 MediaPipe 依赖生成，原有访问路径不变。
-- 本地通过 264 项前端测试、33 项服务端测试、生产构建和 8 个示例压缩包校验。详见[本地验收](当前交互与验收.md#0134-本地验收)。
-- 桌面版仍在 [v0.132.0 发布页](https://github.com/ZhichenGu/ml-play/releases/tag/v0.132.0) 下载。网页和桌面项目保存在各自的本地存储中，换端前先导出重要项目。
+- [打开网页版](https://ml-play.onrender.com/) · [桌面下载与 SHA256SUMS.txt](https://github.com/ZhichenGu/ml-play/releases/tag/v0.134.0) · [构建源码 70153e7](https://github.com/ZhichenGu/ml-play/commit/70153e728bd38c5f5a779931abb3705a68dacbac)。
+- 首页区分打开已有项目与导入副本。改进录制提示、旧项目保护和手部短时丢失后的重复触发保护。三个工作台按需加载。动态匹配和静态资源传输已优化，六个相机运行时文件从锁定依赖生成。
+- Mac Apple Silicon 使用 `Platform-0.134.0-macOS-arm64.dmg`。macOS 15.7.5 上挂载并复制应用，卸载映像后启动。隔离数据目录从 0.132 的三类项目升级，核对动作对照入口、导入副本、重命名、五个项目重启恢复、虚拟摄像头与麦克风、本机 OSC 文本、整数、浮点数和命名轴。临时签名，未经 Apple 公证。
+- Windows Intel/AMD x64 使用 `Platform-0.134.0-Windows-x64-Setup.exe`。未签名测试包，NSIS 双层解包、版本及应用内容校验通过。CrossOver 26.3 的模拟 PowerShell 错误返回成功，首次静默安装退出码为 2。临时环境使用安装器内置备用进程检查后安装成功。默认启动时图形进程发生异常，首页和新建入口可用。软件渲染下测试从 Mac 导入、动作对照入口及重启。Windows 10 和 11 真机安装、启动和权限仍待验证。
+- 双平台应用内容一致，62 个文件逐一核对。264 项前端、33 项服务端测试、生产构建、桌面构建和 8 个示例压缩包校验通过。未实测实体板卡、真人准确率或付费服务。详见[本地验收](当前交互与验收.md#0134-本地验收)。
+- 升级前请导出重要项目，退出旧版。网页与桌面版独立存储，跨端时先导出 JSON 再导入。
+
+### 历史版本
+
+请在 [GitHub 最新发布页](https://github.com/ZhichenGu/ml-play/releases/latest) 下载安装包。下文记录各版本发布时的交付与验收情况，旧包名和本地路径仅供追溯。历史版本可通过对应源码标签查看。
 
 ## v0.132.0 网页与桌面发布 · 2026-12-15
 
-- [网页版 0.132](https://ml-play.onrender.com/) 经 Render 从 GitHub `main` 部署。[发布页](https://github.com/ZhichenGu/ml-play/releases/tag/v0.132.0) 提供下列两个附件及 `SHA256SUMS.txt`。源码由同名标签定位，安装包和校验清单可从该发布页重新下载。
+- [网页版 0.132](https://ml-play.onrender.com/) 经 Render 从 GitHub `main` 部署。[v0.132.0 源码](https://github.com/ZhichenGu/ml-play/tree/v0.132.0) 对应当时的两个安装包及校验清单。
 - 保存冲突、写入失败和离开前提示覆盖四个工作台，失败时可重试或导出草稿。MQTT 确认超时后断开，重连不补发。新追踪项目默认 115200，保留旧设置。同步接收案例，也包含麦克风恢复和视觉重复请求修复。
 - 升级前导出重要项目并关闭运行旧版的标签页。旧项目可直接打开。网页、不同端口及桌面各自存储，跨端请导出再导入。官方站的密码和访客入口没有改动。
 - 桌面复用已核对的 Electron 45.2.3 运行时，重新打包 0.132.0 应用、版本及完整性信息。两端最终安装包内的应用归档逐字节相同，与桌面构建内容一致。
@@ -21,7 +27,7 @@ README 回答“今天能用哪个版本”；一个 GitHub Release 对应一个
 
 ## v0.128.0 桌面本地候选 · 2026-11-22
 
-- 来源为 GitHub `main` 的 [`12e1022038`](https://github.com/ZhichenGu/ml-play/commit/12e102203821416778f8b2bf05510d2d6a2ffab4)。历史候选产物曾位于 `desktop/out/release-0.128.0/`，包括 `Platform-0.128.0-macOS-arm64.dmg`、`Platform-0.128.0-Windows-x64-Setup.exe` 和 `SHA256SUMS.txt`。当时 GitHub 下载使用 [v0.107.0](https://github.com/ZhichenGu/ml-play/releases/tag/v0.107.0)，网页入口为 [Platform](https://ml-play.onrender.com/)。
+- 来源为 GitHub `main` 的 [`12e1022038`](https://github.com/ZhichenGu/ml-play/commit/12e102203821416778f8b2bf05510d2d6a2ffab4)。历史候选产物曾位于 `desktop/out/release-0.128.0/`，包括 `Platform-0.128.0-macOS-arm64.dmg`、`Platform-0.128.0-Windows-x64-Setup.exe` 和 `SHA256SUMS.txt`。当时 GitHub 下载使用 v0.107.0，网页入口为 [Platform](https://ml-play.onrender.com/)。
 - Electron 下载未继续，复用已验收的 Electron 45.2.3 运行时，重新生成 0.128.0 的应用归档、平台版本和完整性信息。构建、276 项测试、8 个案例 ZIP 以及两个最终安装包的 SHA-256 检查通过。
 - Mac Apple Silicon，macOS 15.7.5：最终 DMG 校验、挂载、应用复制及签名校验通过。应用用独立数据目录启动，验证动态动作导入、示范回放、模拟摄像头与手部模型初始化、模拟麦克风音量、本地 OSC UDP 实收以及重启后项目保留。应用使用临时签名，未经过 Apple 公证。真实摄像头、麦克风、外部设备和付费 API 未实测。
 - Windows x64：最终 NSIS 安装包和内嵌载荷均通过解包完整性检查。内含 x64 程序及 0.128.0 版本信息，应用归档与桌面构建逐字节一致。Mac 上隔离的 CrossOver 环境中，静默安装退出码为 2。直接运行解包后的程序可启动本机服务，未核对界面。安装包未签名，Windows 10/11 真机安装、启动与设备权限待验。
@@ -31,14 +37,14 @@ README 回答“今天能用哪个版本”；一个 GitHub Release 对应一个
 - [正式站](https://ml-play.onrender.com/) 通过 GitHub `main` 在 Render 发布。正式站沿用已配置的四位数密码，访客可直接进入。
 - 精修中英文项目首页，桌面保留三个完整列表，手机按类别切换。修复单密码预览和「实时画面」旁的动态动作对照入口。
 - 本机构建、276 项测试和桌面／手机模拟的首页管理流程及示范回放通过。真人摄像头叠加留待实测。
-- Mac Apple Silicon DMG、Windows x64 测试包及校验文件继续使用 [v0.107.0 桌面发布](https://github.com/ZhichenGu/ml-play/releases/tag/v0.107.0)。
+- Mac Apple Silicon DMG、Windows x64 测试包及校验文件继续使用 v0.107.0 桌面发布。
 
 ## 0.125 网页发布候选 · 2026-11-19
 
 - 本地发布分支 `codex/web-0.123`。登录主按钮的灰蓝色提亮，中英文、手机窄屏和桌面均复验配色、居中和双入口。
 - 网页构建、275 项自动测试和 8 个案例 ZIP 通过。模拟 DeepSeek 验证正确密码可使用内置权限，访客只能用自备 Key。
 - 用正式启动脚本核对未配置、仅配置站点账号、配置账号和模拟 Key 三种入口，以及错误账号拒绝启动和 Secure Cookie。[部署配置](DEVELOPMENT.md#网页单密码与内置-deepseek)已同步。真实 Render 环境变量和真实 DeepSeek 调用仍待核对。
-- 上次核验的正式网页为 [0.118](https://ml-play.onrender.com/)。桌面附件沿用 [v0.107.0](https://github.com/ZhichenGu/ml-play/releases/tag/v0.107.0)；本轮由用户自行上传。
+- 上次核验的正式网页为 [0.118](https://ml-play.onrender.com/)。桌面附件沿用 v0.107.0；本轮由用户自行上传。
 
 ## 0.124 网页发布候选 · 2026-11-19
 
@@ -49,17 +55,17 @@ README 回答“今天能用哪个版本”；一个 GitHub Release 对应一个
 
 - 本地候选分支 `codex/web-0.123`。网页入口支持单密码登录或访客进入，并打磨英文界面。部署端单密码和内置 DeepSeek 设置见 [开发导航](DEVELOPMENT.md)。正式网页发布和部署由用户执行。
 - 手机与桌面中英文两种入口均检查。用模拟 DeepSeek 验证密码会话可使用内置凭证、访客只走自备 Key，以及未经同意的内置检测被拒绝。密码连续失败会暂时限流，访客入口仍可用。
-- [正式网页](https://ml-play.onrender.com/) 上次核对为 0.118。安装包继续使用 [v0.107.0](https://github.com/ZhichenGu/ml-play/releases/tag/v0.107.0) 的 Apple Silicon DMG 与 Windows x64 测试包。
+- [正式网页](https://ml-play.onrender.com/) 上次核对为 0.118。安装包继续使用 v0.107.0 的 Apple Silicon DMG 与 Windows x64 测试包。
 
 ## 0.118 正式网页 · 2026-11-18
 
 - 正式候选可在本机 [127.0.0.1:5185](http://127.0.0.1:5185/) 验证，提供三种追踪的手机与桌面模型缓存，以及手机竖屏的追踪、视觉和声音工作台。[正式网页](https://ml-play.onrender.com/) 已通过访客入口核验为 0.118，对应用户上传的 `0fcb65b`。
-- 桌面附件沿用 [v0.107.0](https://github.com/ZhichenGu/ml-play/releases/tag/v0.107.0) 的 Apple Silicon DMG、Windows x64 测试包和校验文件。
+- 桌面附件沿用 v0.107.0 的 Apple Silicon DMG、Windows x64 测试包和校验文件。
 - 检查范围与待验事项见[当前交互与验收](当前交互与验收.md)。Render 已核对版本、脚本和模型。
 
 ## v0.107.0 桌面发布验收 · 2026-11-16
 
-- 候选包位于 `desktop/out/release-0.107.0/`：`Platform-0.107.0-macOS-arm64.dmg`、`Platform-0.107.0-Windows-x64-Setup.exe`、`SHA256SUMS.txt`。已发布至 [v0.107.0](https://github.com/ZhichenGu/ml-play/releases/tag/v0.107.0)，标记为 Latest；公开 Assets 中两个安装包的 GitHub SHA256 均与本地校验文件一致。
+- 候选包位于 `desktop/out/release-0.107.0/`：`Platform-0.107.0-macOS-arm64.dmg`、`Platform-0.107.0-Windows-x64-Setup.exe`、`SHA256SUMS.txt`。已发布至 v0.107.0，标记为 Latest；公开 Assets 中两个安装包的 GitHub SHA256 均与本地校验文件一致。
 - 274 项测试（244 应用 + 30 服务端）、生产构建和八个案例 ZIP 一致性检查通过；未发现阻塞发布的问题。未修改功能代码。
 - 常规 Electron 下载停滞后，核对并复用 45.2.3 运行环境，完整重建 app.asar，更新双平台版本、完整性信息和 Mac 签名。ASAR 59 个文件与 desktop/stage 一致。Windows EXE 为 x64，内部版本 0.107.0；NSIS 解包成功，内嵌 app.asar 与构建字节一致。
 - macOS 15.7.5 / Apple Silicon：最终 DMG 校验通过，从映像复制到独立 `/tmp/platform-107-installed/Platform.app` 后卸载映像；签名校验、启动、界面版本 0.107、动作关系示意与退出重开后的项目列表保留通过。本轮未替换 `/Applications` 中的旧应用。
@@ -89,7 +95,7 @@ README 回答“今天能用哪个版本”；一个 GitHub Release 对应一个
 ## v0.79.0 · 2026-11-13
 
 - 修正版已合入正式本地源码。147 项前端/算法/案例测试、30 项服务端测试和 3 项 Python 回调检查通过；构建与八个 ZIP 一致性检查通过。
-- 新包为 `Platform-0.79.0-macOS-arm64.dmg` 与 `Platform-0.79.0-Windows-x64-Setup.exe`，校验文件为 `SHA256SUMS.txt`，集中在 `desktop/out/release-0.79.0/`。对应 [v0.79.0 发布页](https://github.com/ZhichenGu/ml-play/releases/tag/v0.79.0)，中英文 README 使用本版附件链接。Windows 附件明确作为测试包提供。
+- 新包为 `Platform-0.79.0-macOS-arm64.dmg` 与 `Platform-0.79.0-Windows-x64-Setup.exe`，校验文件为 `SHA256SUMS.txt`，集中在 `desktop/out/release-0.79.0/`。对应 v0.79.0 发布页，中英文 README 使用本版附件链接。Windows 附件明确作为测试包提供。
 - Mac 在当前 macOS 15.7.5 / Apple Silicon 上校验最终 DMG、挂载复制应用、卸载映像后启动。界面版本 0.79，原项目可读，新坐标项目退出重开保留。应用内测试发送经独立本机 UDP 接收，验证 `/platform/hand/index_tip/x` 与 `/y` 均为 Float 0.5；未启动外部桥接。未测试真人准确率、真实串口、付费 API。
 - Mac 为 ad hoc 签名，已校验签名，未获 Apple 公证。Windows 无签名；安装程序的嵌入压缩包完整性通过，解出的 app.asar 与构建内容逐字节一致，应用和 EXE 版本均为 0.79.0。未声称 Windows 10/11 真机安装、启动或设备权限通过。
 - 本次正常构建遇到 Electron 下载缓慢；核对本地既有运行环境为相同 Electron 45.2.3 后复用运行环境，重新生成完整 app.asar，更新 Mac/Windows 版本与 ASAR 完整性信息，再签署 Mac、制作 DMG 和 NSIS。不是把 0.75 安装包改名。
@@ -112,7 +118,7 @@ README 回答“今天能用哪个版本”；一个 GitHub Release 对应一个
 | Windows x64 | NSIS 安装程序的嵌入压缩包完整性通过，解出了 x64 主程序，应用资源与构建产物一致。在这台 Mac 的 CrossOver 中，静默安装返回 2。从解包目录启动时遇到图形进程异常。Windows 10、11 真机仍待安装、启动及设备测试。 |
 | 网页回归 | 本地正式构建通过，132 项前端及算法测试、29 项服务端测试通过。 |
 
-两个安装包已上传至 [v0.75.0 公开预发布页](https://github.com/ZhichenGu/ml-play/releases/tag/v0.75.0)。本地副本及 `SHA256SUMS.txt` 集中在 `desktop/out/release-0.75.0/`。本地 Mac DMG 使用系统的 `hdiutil` 从已签名的应用生成，包含“应用程序”快捷方式。
+两个安装包已上传至 v0.75.0 公开预发布页。本地副本及 `SHA256SUMS.txt` 集中在 `desktop/out/release-0.75.0/`。本地 Mac DMG 使用系统的 `hdiutil` 从已签名的应用生成，包含“应用程序”快捷方式。
 
 ### 从源码打包
 
