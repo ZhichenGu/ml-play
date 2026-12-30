@@ -44,7 +44,21 @@ async function serve(req,res){
     if(!file.startsWith(dist)){res.writeHead(403);res.end();return;}
     let info;try{info=await stat(file);}catch{if(req.headers.accept?.includes('text/html')){file=path.join(dist,'index.html');info=await stat(file);}else throw new Error('not found');}
     if(!info.isFile())throw new Error('not found');
-    res.writeHead(200,{'Content-Type':types[path.extname(file)]??'application/octet-stream','Content-Length':info.size,'Cache-Control':'private, no-cache','X-Content-Type-Options':'nosniff'});
+    const type=types[path.extname(file)]??'application/octet-stream';
+    const hashed=path.extname(file)!=='.html'&&/^\/assets\/[^/]+-[\w-]{8}\.(js|css)$/.test(pathname);
+    const headers={'Content-Type':type,'Cache-Control':hashed?'private, max-age=31536000, immutable':'private, no-cache','X-Content-Type-Options':'nosniff'};
+    if(hashed||pathname.startsWith('/wasm/')){
+      headers.Vary='Accept-Encoding';
+      const acceptsBr=req.headers['accept-encoding']?.split(',').some(token=>{
+        const br=token.trim().match(/^br(?:\s*;\s*q\s*=\s*(0(?:\.\d*)?|1(?:\.0*)?))?$/i);
+        return br&&Number(br[1]??1)>0;
+      });
+      if(acceptsBr){
+        const packed=await stat(file+'.br').catch(()=>null);
+        if(packed?.isFile()){file+='.br';info=packed;headers['Content-Encoding']='br';}
+      }
+    }
+    res.writeHead(200,{...headers,'Content-Length':info.size});
     if(req.method==='HEAD')res.end();else createReadStream(file).on('error',()=>res.destroy()).pipe(res);
   }catch{if(!res.headersSent)res.writeHead(404);res.end('文件不存在。');}
 }

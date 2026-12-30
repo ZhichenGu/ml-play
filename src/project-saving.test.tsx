@@ -3,10 +3,25 @@ import assert from 'node:assert/strict';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {ProjectConflict} from './catalog';
+import {readableEntry} from './storage';
+import type {Project} from './core';
 import {newAudioProject,saveAudioProject,listAudioProjects,renameAudioProject,deleteAudioProject} from './audio';
 import {newObjectProject,saveObjectProject,listObjectProjects,renameObjectProject,deleteObjectProject} from './objects';
 import {draftError,ProjectSaveIssue,ProjectSaveStatus} from './ProjectSaveStatus';
 import {setLanguage} from './i18n';
+
+test('library entries accept a legacy current slot, reject unsafe metadata and mismatched keys',()=>{
+  const legacy:Project={schemaVersion:1,name:'A',mode:'hand',feature:'path',updatedAt:'2026-04-20',actions:[]};
+  const named={...legacy,id:'audio:legacy'};
+  assert.ok(readableEntry('current',legacy));
+  assert.ok(readableEntry('tracking:audio:legacy',named));
+  assert.ok(!readableEntry('tracking:other',named));
+  assert.ok(!readableEntry('tracking:old',legacy));
+  for(const change of [{name:{}},{updatedAt:0},{id:''},{mode:'constructor'},{learning:'lost'},
+    {actions:undefined},{actions:[null]},{actions:[{id:'a',name:'A',samples:null}]}]){
+    assert.ok(!readableEntry('current',{...legacy,...change} as Project));
+  }
+});
 
 function memoryStorage(t:TestContext){
   const data=new Map<string,string>();
@@ -23,6 +38,20 @@ function memoryStorage(t:TestContext){
   });
   return store;
 }
+
+test('each category deletes a snapshot in one write and keeps later additions',t=>{
+  const store=memoryStorage(t);
+  const audio=['A','B','C'].map(name=>saveAudioProject(newAudioProject(name,'volume')));
+  const objects=['A','B','C'].map(name=>saveObjectProject(newObjectProject(name)));
+  let writes=0;
+  const put=store.setItem;
+  store.setItem=(k,v)=>{writes++;put(k,v);};
+  deleteAudioProject([audio[0].id,audio[1].id,audio[0].id]);
+  deleteObjectProject([objects[0].id,objects[1].id,objects[0].id]);
+  assert.equal(writes,2);
+  assert.deepEqual(listAudioProjects(),[audio[2]]);
+  assert.deepEqual(listObjectProjects(),[objects[2]]);
+});
 
 test('audio rename reads the latest target and cannot restore a deleted recording',t=>{
   memoryStorage(t);

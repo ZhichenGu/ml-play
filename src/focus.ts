@@ -1,7 +1,7 @@
 import {applyHandPath} from './hand-path';
 import {dualHandFrame} from './hand-learning';
 import {extract,type Frame,type Mode,type Project,type Point} from './core';
-import {FACE_CORE_POINTS,landmarkIds,validLandmark} from './region';
+import {usablePoint,FACE_CORE_POINTS,landmarkIds,validLandmark} from './region';
 export const recommendedPoints=(mode:Mode)=>mode==='pose'?[11,12,13,14,15,16,23,24,25,26,27,28]:mode==='face'?[...FACE_CORE_POINTS]:landmarkIds(mode).sort((a,b)=>a-b);
 export const focusPresets=(mode:Mode)=>mode==='hand'?[{name:'整只手',ids:recommendedPoints(mode)},{name:'拇指与食指',ids:[0,1,2,3,4,5,6,7,8]}]:mode==='face'?[{name:'嘴部',ids:[13,14,61,291]},{name:'眼睑',ids:[33,133,145,159,263,362,374,386]},{name:'眉部',ids:[46,52,53,55,65,70,105,107,276,282,283,285,295,300,334,336]}]:[{name:'上半身',ids:[11,12,13,14,15,16,23,24]},{name:'手臂',ids:[11,12,13,14,15,16]}];
 export function validFocus(mode:Mode,ids:unknown):ids is number[]{return Array.isArray(ids)&&ids.length>=1&&ids.length<=(mode==='face'?478:33)&&new Set(ids).size===ids.length&&ids.every(id=>validLandmark(mode,id))&&ids.every((id,i)=>!i||id>ids[i-1]);}
@@ -9,7 +9,7 @@ export function validFocus(mode:Mode,ids:unknown):ids is number[]{return Array.i
 export function focusedFrame(mode:Mode,points:Point[],ids:number[],t:number,blend:number[]=[]):Frame|null{
  if(!validFocus(mode,ids))return null;
  const anchors=mode==='hand'?[0,9]:mode==='face'?[1,33,263]:[11,12,23,24];
- if([...ids,...anchors].some(id=>!points[id]||!Number.isFinite(points[id].x)||!Number.isFinite(points[id].y)||(mode==='pose'&&(points[id].visibility??1)<.45)))return null;
+ if([...ids,...anchors].some(id=>!usablePoint(mode,points[id])))return null;
  const origin=mode==='hand'?points[0]:mode==='face'?points[1]:{x:(points[23].x+points[24].x)/2,y:(points[23].y+points[24].y)/2};
  const end=mode==='hand'?points[9]:mode==='face'?points[263]:{x:(points[11].x+points[12].x)/2,y:(points[11].y+points[12].y)/2};
  const start=mode==='face'?points[33]:origin,scale=Math.hypot(start.x-end.x,start.y-end.y);if(scale<.015)return null;

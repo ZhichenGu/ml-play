@@ -4,3 +4,13 @@ test('language defaults safely and subscribers see an immediate language switch'
 test('dynamic messages translate without changing user parameters or keys',()=>{setLanguage('en');try{assert.equal(t('删除{0}？','我的项目'),'Delete 我的项目?');assert.equal(messageT('稳定确认中：我的动作'),'Confirming stability: 我的动作');assert.equal(messageT('API Key 无效或没有访问权限。'),'Invalid API key or insufficient permissions.');assert.ok(messageT('输出失败：API Key 无效或没有访问权限。不自动重发。').includes('Output failed: '));assert.equal(t('custom payload / 手机'),'custom payload / 手机');}finally{setLanguage('zh');}});
 test('recording controls render English and switch back without changing callbacks',()=>{setLanguage('en');try{const output=renderToStaticMarkup(<RecordingControls recording preparing={false} disabled={false} hasSamples onStart={()=>{}} onCancel={()=>{}} onSave={()=>{}}/>);assert.ok(output.includes('Done, save recording'));assert.ok(output.includes('Cancel recording'));assert.ok(!output.includes('录好了'));}finally{setLanguage('zh');}});
 test('English object studio keeps Chinese project name, target and serial payload unchanged',()=>{setLanguage('en');try{const project={...newObjectProject('我的测试项目'),label:'手机',yes:'状态灯',no:'不在',effect:'indicator' as const};const html=renderToStaticMarkup(<ObjectStudio initial={project} onBack={()=>{}} onSaved={()=>{}}/>);assert.ok(html.includes('API configuration'));assert.ok(html.includes('我的测试项目'));assert.ok(html.includes('value="手机"'));assert.ok(html.includes('value="状态灯"'));assert.equal(cleanObjectProject(project).yes,'状态灯');assert.equal(newObjectProject('English').label,'cup');}finally{setLanguage('zh');}});
+test('inherited property names are ordinary message strings in English',()=>{
+ setLanguage('en');
+ try{
+   for(const id of ['constructor','__proto__','toString']){
+     assert.equal(t(id),id);assert.equal(messageT(id),id);
+   }
+   assert.equal(messageT('已删除所选项目。'),'Selected projects deleted.');
+   assert.equal(messageT('有 2 个项目未删除，请重试。'),'Could not delete 2 projects. Please try again.');
+ }finally{setLanguage('zh');}
+});

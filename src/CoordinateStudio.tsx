@@ -1,7 +1,7 @@
 import {trackingProjectFile} from './tracking-project-file';
 import {coordinateHandSide} from './coordinate-hands';
 import {CoordinatePointDialog} from './CoordinatePointDialog';
-import {CameraPlaceholder} from './CameraPlaceholder';
+import {CameraPlaceholder,cameraHints} from './CameraPlaceholder';
 import {CoordinateOutputDialog} from './CoordinateOutputDialog';
 import React,{useEffect,useRef,useState} from 'react';
 import {ArrowLeft,Download,Play,Square,X,Pencil,Plus,ChevronDown} from 'lucide-react';
@@ -12,7 +12,6 @@ import {saveProject} from './storage';
 import {useLandmarkCamera} from './useLandmarkCamera';
 import {PointPicker} from './PointPicker';
 import {Skeleton} from './Skeleton';
-import {landmarkIds} from './region';
 import {landmarkLabel} from './landmark-labels';
 import {WorkspaceSettings} from './HandSettings';
 import {ProjectSaveStatus,ProjectSaveIssue,useProjectAutosave,type SaveGuard} from './ProjectSaveStatus';
@@ -33,7 +32,7 @@ export function CoordinateStudio({initial,onBack,onExplain,existing=false,guard}
   const [pointDialog,setPointDialog]=useState<{replacing?:number}|null>(null);
   const presets=[{key:'index',label:'食指尖',ids:[8]},{key:'wrist',label:'手腕',ids:[0]},{key:'pinch',label:'拇指与食指',ids:[4,8]},{key:'tips',label:'五个指尖',ids:[4,8,12,16,20]},{key:'all',label:'整只手 · 21 点',ids:Array.from({length:21},(_,id)=>id)}];
   const offset=dual?Math.max(0,editingHand)*21:0;
-  const handHint=!dual||config.outputHands==='any'?'将一只手完整放入画面，保持手指清晰可见。':config.outputHands==='left'?'将左手完整放入画面，保持手指清晰可见。':config.outputHands==='right'?'将右手完整放入画面，保持手指清晰可见。':'左右手可独立追踪，保持手指清晰可见。';
+  const handHint=!dual||config.outputHands==='any'?cameraHints.hand:config.outputHands==='left'?'让左手完整入镜，手指清晰可见。':config.outputHands==='right'?'让右手完整入镜，手指清晰可见。':'双手独立追踪，手指要清晰可见。';
   const selected=config.points.filter(id=>!dual||Math.floor(id/21)===editingHand);
   const serial=useSerialOutput(),mqtt=useMqttOutput();
   const [outputDialog,setOutputDialog]=useState(false);
@@ -149,7 +148,7 @@ export function CoordinateStudio({initial,onBack,onExplain,existing=false,guard}
         </>}
 
       </aside>
-      <section className="object-camera"><div className="object-camera-title"><h2>{t('实时画面')}</h2><span>{t(camera.state==='on'?'追踪中':camera.state==='opening'?'正在加载模型':'摄像头未开启')}{camera.fallback&&t('· 兼容模式')}</span>{camera.state==='on'&&
+      <section className="object-camera"><div className="object-camera-title"><h2>{t('实时画面')}</h2>{camera.state==='on'&&<span>{t(values?'追踪中':'等待目标')}{camera.fallback&&t('· 兼容模式')}</span>}{camera.state==='on'&&
           <button className="text-button mobile-coordinate-close" onClick={camera.stop}>{t('关闭摄像头')}</button>}</div>
         <div className="coordinate-stage" style={{aspectRatio:camera.size.width/camera.size.height,'--coordinate-ratio':camera.size.width/camera.size.height} as React.CSSProperties}>
           <video ref={camera.video} autoPlay muted playsInline/>
@@ -158,7 +157,7 @@ export function CoordinateStudio({initial,onBack,onExplain,existing=false,guard}
             {(!dual||editingHand>=0)&&<PointPicker points={dual?points.slice(offset,offset+21):points} mode={project.mode} selected={selected.map(id=>id-offset)} onSelect={id=>select(id+offset)} pair={false}/>}
             {project.mode==='hand'&&<svg className="coordinate-hand-labels" viewBox="0 0 1000 750" preserveAspectRatio="none">{(dual?[0,1]:[0]).map(hand=>{const wrist=points[hand*21];return wrist&&Number.isFinite(wrist.x)?<text key={hand} x={Math.max(25,Math.min(940,(1-wrist.x)*1000))} y={Math.max(25,Math.min(720,wrist.y*750+30))}>{t((dual?hand===0:coordinateHandSide(points)==='left')?'左':'右')}</text>:null;})}</svg>}
           </>}
-          {camera.state!=='on'&&<CameraPlaceholder loading={camera.state==='opening'} status={camera.startupStatus} hint={project.mode==='hand'?handHint:project.mode==='face'?'正对摄像头，保持面部完整可见，避免过暗的环境。':'后退一些，让肩、髋、手腕和脚踝都进入画面。'} onStart={()=>void camera.start()}/>}
+          {camera.state!=='on'&&<CameraPlaceholder loading={camera.state==='opening'} status={camera.startupStatus} hint={project.mode==='hand'?handHint:cameraHints[project.mode]} onStart={()=>void camera.start()}/>}
         </div>
         {dual&&<details className="coordinate-test"><summary>{t('双手位置预览')}</summary><div className="coordinate-test-stage">{[0,1].map(hand=>{const point=values?.points.find(p=>Math.floor(p.id/21)===hand);return <span key={hand} className={'coordinate-test-dot hand-'+hand} style={{left:circlePositions[hand].x*100+'%',top:circlePositions[hand].y*100+'%',opacity:point?1:.3}}>{t(hand===0?'左':'右')}</span>;})}</div></details>}
         <div className="object-buttons">{camera.state==='on'&&<button className="secondary" onClick={camera.stop}>{t('关闭摄像头')}</button>}

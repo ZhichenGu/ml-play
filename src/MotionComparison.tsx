@@ -2,6 +2,7 @@ import {comparisonLabel} from './feature-demo';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Layers,Play,Pause,X} from 'lucide-react';
+import {usablePoint} from './region';
 import {t} from './i18n';
 import type {Action,FeatureMode,Frame,Mode,Sample} from './core';
 import {containBox} from './preview';
@@ -11,7 +12,7 @@ function Drawing({frames,frame,feature,color,dashed=false,fade=false,lostBefore,
  const last=frames.at(-1)?.t??0;const fadeAt=(time:number)=>fade?Math.max(0,1-((now??last)-time)/1500):1;
  const ids=comparisonPointIds(mode,focus);
  const chains=mode==='hand'?[[0,1,2,3,4],[0,5,6,7,8],[5,9,10,11,12],[9,13,14,15,16],[13,17,18,19,20],[0,17]]:mode==='pose'?[[11,12,24,23,11],[11,13,15],[12,14,16],[23,25,27],[24,26,28]]:[[33,133],[263,362],[61,13,291,14,61],[1,4],[10,152]];
- const visible=(id:number)=>!!frame?.points[id]&&ids.includes(id)&&(mode!=='pose'||(frame.points[id].visibility??1)>=.45);
+ const visible=(id:number)=>ids.includes(id)&&usablePoint(mode,frame?.points[id]);
  return <g fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={dashed?'6 6':undefined}>
  {feature!=='shape'&&traceSegments(frames,lostBefore).flatMap((part,k)=>part.slice(1).map((f,i)=><line key={k+'-'+i} x1={part[i].root[0]*1000} y1={part[i].root[1]*750} x2={f.root[0]*1000} y2={f.root[1]*750} opacity={fade?fadeAt(f.t):.65}/>))}
  {feature!=='shape'&&frames[0]&&<circle cx={frames[0].root[0]*1000} cy={frames[0].root[1]*750} r="4" opacity={.6*fadeAt(frames[0].t)}/>}
@@ -35,29 +36,52 @@ function CompareDialog({sample,current,mode,feature,focus,onClose}:{sample:Sampl
  <p className="motion-footnote">{t('用于观察动作差异，不代表识别评分；回放本身不发送输出。')}</p></dialog>;
 }
 export function MotionComparison({action,mode,feature,frame,camera,headingRef,stage,sourceSize,focus,recording,onOpenChange,handPath}:{action:Action;mode:Mode;feature:FeatureMode;frame:Frame|null;camera:boolean;headingRef:React.RefObject<HTMLDivElement>;stage:React.RefObject<HTMLDivElement>;sourceSize:{width:number;height:number};focus?:number[];recording:boolean;handPath?:'palm'|'index'|'wrist';onOpenChange?:(open:boolean)=>void}){
- const [open,setOpen]=useState(false),[chosen,setChosen]=useState('latest'),[trail,setTrail]=useState(true),[playing,setPlaying]=useState(false),[progress,setProgress]=useState(0),[review,setReview]=useState<{sample:Sample;current:Frame[]}|null>(null);
+ const [open,setOpen]=useState(false),[chosen,setChosen]=useState<string|null>(null),[trail,setTrail]=useState(true),[playing,setPlaying]=useState(false),[progress,setProgress]=useState(0),[review,setReview]=useState<{sample:Sample;current:Frame[]}|null>(null);
  useEffect(()=>{onOpenChange?.(open);return()=>onOpenChange?.(false);},[open,onOpenChange]);
  const playbackPosition=useRef(0);const focusKey=focus?.join(',')??'';
  const capture=useRef(new ComparisonCapture());const [recent,setRecent]=useState<Frame[]>([]);const [frozen,setFrozen]=useState<Frame[]>([]);
- const samples=comparisonSamples(action),selected=samples.find(v=>v.sample.id===chosen)??samples[0],sample=selected?.sample;
+ const samples=useMemo(()=>comparisonSamples(action),[action.samples]);
+ const sample=(samples.find(v=>v.sample.id===chosen)??samples[0])?.sample;
  const [heading,setHeading]=useState<HTMLDivElement|null>(null);
  useEffect(()=>setHeading(headingRef.current),[headingRef]);
  const [box,setBox]=useState({left:0,top:0,width:0,height:0});const [target,setTarget]=useState<HTMLElement|null>(null);
- useEffect(()=>{const el=stage.current;if(!el)return;setTarget(el.querySelector<HTMLElement>('.camera-content'));const resize=()=>setBox(containBox(el.clientWidth,el.clientHeight,sourceSize.width,sourceSize.height));resize();const observer=new ResizeObserver(resize);observer.observe(el);return()=>observer.disconnect();},[stage,sourceSize.width,sourceSize.height]);
- useEffect(()=>{capture.current.reset(performance.now());setRecent([]);setFrozen([]);setPlaying(false);setProgress(0);setReview(null);},[action.id,feature,focusKey,handPath]);
+ useEffect(()=>{if(!open||!camera)return;const el=stage.current;if(!el)return;setTarget(el.querySelector<HTMLElement>('.camera-content'));const resize=()=>setBox(containBox(el.clientWidth,el.clientHeight,sourceSize.width,sourceSize.height));resize();const observer=new ResizeObserver(resize);observer.observe(el);return()=>observer.disconnect();},[open,camera,stage,sourceSize.width,sourceSize.height]);
+ // A different reference must never inherit the last live clip, even
+ // when the camera has stopped and the clip was frozen for review.
+ React.useLayoutEffect(()=>{
+   capture.current.reset(performance.now());playbackPosition.current=0;
+   setRecent([]);setFrozen([]);setPlaying(false);setProgress(0);setReview(null);
+ },[open,action.id,feature,focusKey,handPath,sample,recording]);
  useEffect(()=>{if(!camera)setFrozen(capture.current.snapshot());else setFrozen([]);capture.current.reset(performance.now());setRecent([]);setPlaying(false);},[camera]);
  useEffect(()=>{if(!open||!camera||recording)return;if(!frame){capture.current.lose();setRecent([]);return;}if(capture.current.append(frame,sample?.duration??3000)){setFrozen([]);setRecent(capture.current.trail(performance.now()));}},[frame,open,camera,recording,sample?.duration]);
- useEffect(()=>{if(!open)return;const id=window.setInterval(()=>setRecent(capture.current.trail(performance.now())),100);return()=>clearInterval(id);},[open]);
- useEffect(()=>{capture.current.reset(performance.now());setRecent([]);setFrozen([]);setPlaying(false);},[recording]);
- useEffect(()=>{setPlaying(false);setProgress(0);playbackPosition.current=0;},[sample]);
- useEffect(()=>{if(chosen!=='latest'&&!action.samples.some(s=>s.id===chosen&&!s.negative&&s.split!=='test'))setChosen('latest');},[action.samples,chosen]);
+ useEffect(()=>{if(!open||!camera||recording)return;const id=window.setInterval(()=>setRecent(capture.current.trail(performance.now())),100);return()=>clearInterval(id);},[open,camera,recording]);
+ useEffect(()=>{if(chosen!==null&&!samples.some(v=>v.sample.id===chosen))setChosen(null);},[samples,chosen]);
  useEffect(()=>{if(!playing||!sample)return;let id=0;const start=performance.now()-playbackPosition.current*Math.max(500,sample.duration);const tick=(now:number)=>{const p=Math.min(1,(now-start)/Math.max(500,sample.duration));playbackPosition.current=p;setProgress(p);if(p<1)id=requestAnimationFrame(tick);else setPlaying(false);};id=requestAnimationFrame(tick);return()=>cancelAnimationFrame(id);},[playing,sample]);
  const current=recent.at(-1)??null;
  const available=capture.current.snapshot(sample?.duration??3000);const frames=available.length>=2?available:frozen;
  const canReview=!recording&&!!sample&&frames.length>=2;
- const toggle=<button type="button" className="text-button motion-toggle" aria-expanded={open} onClick={()=>{setOpen(v=>!v);setPlaying(false);capture.current.reset(performance.now());setRecent([]);setFrozen([]);}}><Layers size={14}/>{t(open?'关闭动作对照':'动作对照')}</button>;
+ const toggle=<button type="button" className="text-button motion-toggle" aria-expanded={open} onClick={()=>setOpen(v=>!v)}><Layers size={14}/>{t(open?'关闭动作对照':'动作对照')}</button>;
  return <>{heading&&createPortal(toggle,heading)}<div className="motion-comparison" hidden={!open}>
- {open&&<div className="motion-controls"><label className="motion-reference"><span>{t(feature==='path'&&mode==='hand'&&handPath?t(handPath==='palm'?'掌心移动轨迹':handPath==='index'?'食指尖轨迹':'手腕移动轨迹'):comparisonLabel(mode,feature,!!focus))}</span><select aria-label={t('对照示范')} disabled={!samples.length} value={samples.some(v=>v.sample.id===chosen)?chosen:'latest'} onChange={e=>{setChosen(e.target.value);setPlaying(false);setProgress(0);}}><option value="latest">{sample?t('最新 · 第 {0} 次录制',samples[0].number):t('暂无训练示范')}</option>{samples.filter(v=>v.sample.id!==samples[0]?.sample.id||chosen===v.sample.id).map(v=><option key={v.sample.id} value={v.sample.id}>{t('第 {0} 次录制',v.number)}</option>)}</select></label><label className="motion-trail"><input type="checkbox" checked={trail} onChange={e=>setTrail(e.target.checked)}/>{t('实时留痕')}</label><button className="motion-action" disabled={!sample||recording} onClick={()=>{if(!camera||!current){setReview({sample:sample!,current:[]});return;}if(playbackPosition.current>=1){playbackPosition.current=0;setProgress(0);}setPlaying(v=>!v);}}>{playing?<Pause size={13}/>:<Play size={13}/>} {t(playing?'暂停':'回放示范')}</button><button className="motion-action" disabled={!canReview} onClick={()=>{if(canReview)setReview({sample:sample!,current:frames.slice()});}}>{t(recording?'录制结束后可对照':canReview?'查看这次对照':!sample?'先录制训练示范':!camera?'开启摄像头后可对照':!current?'检测到目标后可对照':'做一次动作后可对照')}</button><div className="motion-legend"><span><i className="reference"/>{t('参考示范')}</span><span><i/>{t('实时动作')}</span></div>{!sample&&<small>{t('录制一条正向训练示范后即可对照。')}</small>}</div>}
+ {open&&<div className="motion-controls">
+   {sample?<label className="motion-reference">
+     <span>{t(feature==='path'&&mode==='hand'&&handPath?(handPath==='palm'?'掌心移动轨迹':handPath==='index'?'食指尖轨迹':'手腕移动轨迹'):comparisonLabel(mode,feature,!!focus))}</span>
+     <select aria-label={t('对照示范')} value={sample.id} onChange={e=>setChosen(e.target.selectedIndex===0?null:e.target.value)}>
+       {samples.map((v,i)=><option key={v.sample.id} value={v.sample.id}>{t(i?'第 {0} 次录制':'最新 · 第 {0} 次录制',v.number)}</option>)}
+     </select>
+   </label>:<p>{t('录制一条正向训练示范后即可对照。')}</p>}
+   <label className="motion-trail"><input type="checkbox" checked={trail} onChange={e=>setTrail(e.target.checked)}/>{t('实时留痕')}</label>
+   {sample&&<>
+     <button className="motion-action" disabled={recording} onClick={()=>{
+       if(!camera||!current){setReview({sample,current:[]});return;}
+       if(playbackPosition.current>=1){playbackPosition.current=0;setProgress(0);}
+       setPlaying(v=>!v);
+     }}>{playing?<Pause size={13}/>:<Play size={13}/>} {t(playing?'暂停':'回放示范')}</button>
+     <button className="motion-action" disabled={!canReview} onClick={()=>{if(canReview)setReview({sample,current:frames.slice()});}}>
+       {t(recording?'录制结束后可对照':canReview?'查看这次对照':!camera?'开启摄像头后可对照':!current?'检测到目标后可对照':'做一次动作后可对照')}
+     </button>
+     <div className="motion-legend"><span><i className="reference"/>{t('参考示范')}</span><span><i/>{t('实时动作')}</span></div>
+   </>}
+ </div>}
  {open&&camera&&target&&createPortal(<svg className="motion-overlay" style={box} viewBox="0 0 1000 750" preserveAspectRatio="none" aria-label={t('动作对照叠加层')}>{sample&&<Drawing frames={sample.frames} frame={feature==='shape'?(current?shapeOverlayFrame(mode,frameAt(sample.frames,progress)!,current):null):frameAt(sample.frames,progress)} feature={feature} color="#d1dbe4" dashed mode={mode} focus={focus} lostBefore={sample.lostBefore}/ >}{trail&&<Drawing frames={recent} frame={current} feature={feature} color="#67b5ed" fade now={performance.now()} mode={mode} focus={focus}/>}</svg>,target)}
  {review&&<CompareDialog sample={review.sample} current={review.current} mode={mode} feature={feature} focus={focus} onClose={()=>setReview(null)}/>}
  </div></>;

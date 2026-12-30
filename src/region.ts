@@ -3,8 +3,14 @@ export const FACE_DETAIL_POINTS=[...new Set([...FACE_CORE_POINTS,7,46,52,53,55,6
 import type {Mode,Point} from './core';
 export const landmarkIds=(mode:Mode)=>mode==='hand'?Array.from({length:21},(_,i)=>i):mode==='pose'?Array.from({length:33},(_,i)=>i):Array.from({length:478},(_,i)=>i);
 export const validLandmark=(mode:Mode,id:number)=>Number.isInteger(id)&&id>=0&&id<(mode==='face'?478:mode==='hand'?21:33);
+// Only the pose detector reports joint visibility. Missing confidence in
+// historical recordings is allowed; an explicit, non-finite value is not.
+export function usablePoint(mode:Mode,p:Point|undefined):p is Point {
+ return !!p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&
+   (mode!=='pose'||p.visibility===undefined||(Number.isFinite(p.visibility)&&p.visibility>=.45));
+}
 export function trackedPoint(mode:Mode,points:Point[],id:number):[number,number]|null {
- const p=points[id];return !p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||(mode==='pose'&&(p.visibility??1)<.45)?null:[1-p.x,p.y];
+ const p=points[id];return !usablePoint(mode,p)?null:[1-p.x,p.y];
 }
 export function regionPoint(mode:Mode,points:Point[],r:RegionConfig):[number,number]|null {
  if(r.point!==undefined)return validLandmark(mode,r.point)?trackedPoint(mode,points,r.point):null;
@@ -18,7 +24,10 @@ export function validRegion(r:RegionConfig):boolean{return !!r&&[r.x,r.y,r.width
 export class DwellGate{
  private since:number|null=null;private fired=false;private last:number|null=null;private outside:number|null=null;
  step(point:[number,number]|null,now:number,r:RegionConfig){
-  if(!validRegion(r)||!Number.isFinite(now))return {fire:false,progress:0,state:'等待目标'};
+  if(!validRegion(r)||!Number.isFinite(now)){
+   this.since=this.outside=this.last=null;
+   return {fire:false,progress:0,state:'等待目标'};
+  }
   if(this.last!==null&&(now-this.last>350||now<this.last)){this.since=null;this.outside=null;}this.last=now;
   if(!point||point.some(v=>!Number.isFinite(v))){this.since=null;this.outside=null;return {fire:false,progress:0,state:'等待目标'};}
   const inside=point[0]>=r.x&&point[0]<=r.x+r.width&&point[1]>=r.y&&point[1]<=r.y+r.height;

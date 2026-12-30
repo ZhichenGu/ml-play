@@ -76,7 +76,7 @@ export function ProjectSaveStatus({status,mobile=false}:{status:SaveStatus;mobil
   if(status.error)return null;
   return <span className={mobile?'mobile-save-state':'save-state'} role="status">
     {!status.saving&&!mobile&&<Check size={13} aria-hidden="true"/>}
-    {t(status.saving?'保存中…':'已保存在此浏览器')}
+    {t(status.saving?'保存中…':mobile?'本地已保存':'已保存在此浏览器')}
   </span>;
 }
 

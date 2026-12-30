@@ -1,13 +1,10 @@
 import {actionHandKey,storedHandInputs,type HandInputKey,type HandInputs} from './hand-learning';
 import {labEnabled,buildLabTemplates,labMatch} from './lab-motion';
-import {buildTemplates,match,TriggerGate,type Action,type Frame,type Project,type Sample,type Template} from './core';
+import {buildTemplates,match,TriggerGate,vectorDistance,rankActions,type Action,type Frame,type Project,type Sample,type Template} from './core';
 export type LearningMode='dynamic'|'pose'|'continuous'|'region'|'relation'|'coordinates';
 export const learningMode=(p:Project):LearningMode=>p.learning??'dynamic';
 export type PosePrototype={actionId:string;vector:number[];negative:boolean};
-export function vectorDistance(a:number[],b:number[]):number{
-  if(!a.length||a.length!==b.length)return Infinity;
-  return Math.sqrt(a.reduce((sum,v,i)=>sum+(v-b[i])**2,0)/a.length);
-}
+export {vectorDistance} from './core';
 export function medianVector(frames:Frame[]):number[]{
   if(!frames.length)return [];
   const dimension=frames[0].shape.length;
@@ -34,19 +31,19 @@ export function buildPosePrototypes(actions:Action[]):PosePrototype[]{
   }));
 }
 export function poseScores(frames:Frame[],prototypes:PosePrototype[]):Record<string,number>{
-  const vector=medianVector(frames),scores:Record<string,number>={};
-  if(!vector.length)return scores;
+  const vector=medianVector(frames),scores=new Map<string,number>();
+  if(!vector.length)return {};
   for(const p of prototypes){
     if(p.negative)continue;
     const distance=vectorDistance(vector,p.vector);
     if(prototypes.some(n=>n.negative&&n.actionId===p.actionId&&vectorDistance(vector,n.vector)<distance+.025))continue;
     const score=Math.exp(-3*distance);
-    scores[p.actionId]=Math.max(scores[p.actionId]??0,score);
+    scores.set(p.actionId,Math.max(scores.get(p.actionId)??0,score));
   }
-  return scores;
+  return Object.fromEntries(scores);
 }
 export function winningAction(scores:Record<string,number>,actions:Action[]):string|null{
-  const ranked=actions.filter(a=>a.trained).map(a=>({id:a.id,threshold:a.threshold,score:scores[a.id]??0})).sort((a,b)=>b.score-a.score);
+  const ranked=rankActions(scores,actions);
   const best=ranked[0];
   return best&&Number.isFinite(best.score)&&best.score>=best.threshold&&best.score-(ranked[1]?.score??0)>=.06?best.id:null;
 }
@@ -60,10 +57,11 @@ export class PoseGate{
   reset(){this.activeId=null;this.pendingId=null;this.since=0;this.unknownSince=null;this.last=-Infinity;}
   pause(){this.pendingId=null;this.unknownSince=null;this.last=-Infinity;}
   update(scores:Record<string,number>,actions:Action[],now:number):string|null{
-    if(now-this.last>220)this.pendingId=null;
+    if(!Number.isFinite(now)){this.pause();return null;}
+    if(now<this.last||now-this.last>220)this.pendingId=null;
     this.last=now;
     const winner=winningAction(scores,actions);
-    if(!winner){this.pendingId=null;this.unknownSince??=now;if(now-this.unknownSince>=300)this.activeId=null;return null;}
+    if(winner===null){this.pendingId=null;this.unknownSince??=now;if(now-this.unknownSince>=300)this.activeId=null;return null;}
     this.unknownSince=null;
     if(winner===this.activeId){this.pendingId=winner;return null;}
     if(winner!==this.pendingId){this.pendingId=winner;this.since=now;return null;}
@@ -98,18 +96,23 @@ export class Recognizer{
   }
   get ready():boolean{if(this.handReaders.size)return [...this.handReaders.values()].some(reader=>reader.ready);return this.mode==='pose'?this.prototypes.some(p=>!p.negative):this.templates.some(t=>!t.negative);}
   stepHands(inputs:HandInputs,now:number):RecognitionResult{
-    const scores:Record<string,number>={};let present=false;
+    const scores:Record<string,number>=Object.create(null);let present=false;
     for(const [key,reader] of this.handReaders){
       const frame=inputs[key];present ||= !!frame&&reader.ready;
       Object.assign(scores,reader.step(frame,now).scores);
     }
     const dualActions=this.project.actions.filter(a=>actionHandKey(this.project,a)==='dual');
-    const candidates=winningAction(scores,dualActions)?dualActions:this.project.actions;
-    if(!present){this.poseGate.pause();this.dynamicGate.pause();}
+    const candidates=winningAction(scores,dualActions)!==null?dualActions:this.project.actions;
+    // The hand readers reset their windows on a gap. The shared trigger must
+    // also pause its release timer, even when no explicit lost frame arrived.
+    if(!present||now<this.lastFrame||now-this.lastFrame>220){
+      this.poseGate.pause();this.dynamicGate.pause();
+    }
+    this.lastFrame=now;
     const eventId=!present?null:this.mode==='pose'?this.poseGate.update(scores,candidates,now):this.dynamicGate.update(scores,candidates,now);
     const labelId=this.mode==='pose'?winningAction(scores,candidates):null;
-    const locked=this.mode==='pose'?!!this.poseGate.activeId:this.dynamicGate.locked;
-    return this.result={scores,eventId,labelId,locked,state:!present?'lost':this.mode==='pose'?(!labelId?'unknown':this.poseGate.activeId===labelId?'recognized':'confirming'):locked?'locked':'waiting'};
+    const locked=this.mode==='pose'?this.poseGate.activeId!==null:this.dynamicGate.locked;
+    return this.result={scores,eventId,labelId,locked,state:!present?'lost':this.mode==='pose'?(labelId===null?'unknown':this.poseGate.activeId===labelId?'recognized':'confirming'):locked?'locked':'waiting'};
   }
   step(frame:Frame|null,now:number):RecognitionResult{
     if(this.handReaders.size)return this.stepHands(storedHandInputs(frame),now);
@@ -117,7 +120,7 @@ export class Recognizer{
       if(this.project.mode==='hand'||now-this.lastFrame>220)this.buffer=[];
       if(this.project.mode==='hand'){this.lastCheck=-Infinity;this.poseGate.pause();this.dynamicGate.pause();}
       else if(this.mode==='pose')this.poseGate.update({},this.project.actions,now);else this.dynamicGate.update({},this.project.actions,now);
-      return this.result={scores:{},eventId:null,state:'lost',labelId:null,locked:this.mode==='pose'?!!this.poseGate.activeId:this.dynamicGate.locked};
+      return this.result={scores:{},eventId:null,state:'lost',labelId:null,locked:this.mode==='pose'?this.poseGate.activeId!==null:this.dynamicGate.locked};
     }
     if(frame.handSide&&this.handSide&&frame.handSide!==this.handSide){this.buffer=[];this.lastCheck=-Infinity;this.poseGate.reset();}
     this.handSide=frame.handSide;
@@ -129,7 +132,7 @@ export class Recognizer{
       const recent=this.buffer.filter(f=>now-f.t<=250);
       const scores=poseScores(recent,this.prototypes);
       const eventId=this.poseGate.update(scores,this.project.actions,now),labelId=winningAction(scores,this.project.actions);
-      return this.result={scores,eventId,labelId,state:!labelId?'unknown':this.poseGate.activeId===labelId?'recognized':'confirming',locked:!!this.poseGate.activeId};
+      return this.result={scores,eventId,labelId,state:labelId===null?'unknown':this.poseGate.activeId===labelId?'recognized':'confirming',locked:this.poseGate.activeId!==null};
     }
     const scores=labEnabled(this.project)?labMatch(this.buffer,this.templates,this.project):match(this.buffer,this.templates,this.project.feature),eventId=this.dynamicGate.update(scores,this.project.actions,now);
     return this.result={scores,eventId,state:this.dynamicGate.locked?'locked':'waiting',labelId:null,locked:this.dynamicGate.locked};

@@ -1,6 +1,6 @@
 import type {Mode,Point} from './core';
 import {coordinateHandSide,CoordinateHandChoice,type HandSide} from './coordinate-hands';
-import {validLandmark} from './region';
+import {usablePoint,validLandmark} from './region';
 
 export type CoordinateHandOutput='both'|'any'|'left'|'right';
 export type CoordinateAxis='x'|'y'|'z';
@@ -136,8 +136,7 @@ export class CoordinateSampler {
       return {frame:output.length?{mode:this.mode,t:Math.round(now),points:output}:null,due};
     }
     const selected=this.config.points.map(id=>points[id]);
-    if(!Number.isFinite(now)||selected.some(p=>!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||
-      (this.mode==='pose'&&(p.visibility??1)<.45)||
+    if(!Number.isFinite(now)||selected.some(p=>!usablePoint(this.mode,p)||
       (coordinateAxes(this.config).includes('z')&&(!Number.isFinite(p.z)||Math.abs(p.z!)>100)))) {
       this.reset();return {frame:null,due:false};
     }

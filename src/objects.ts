@@ -1,6 +1,6 @@
 import {cleanOscTarget,type OscTarget} from './osc';
 import {validDetectionRegion,type DetectionRegion} from './detection-region';
-import {checkStoredProject,withProjectId,upsertProject,projectName} from './catalog';
+import {checkStoredProject,withProjectId,upsertProject,projectName,withoutProjects} from './catalog';
 import {t} from './i18n';
 import {validateBroker,validateMqttMessage,type BrokerConfig,type MqttMessage} from './mqtt-output';
 import {BAUD_RATES,type SerialMessage} from './serial';
@@ -49,7 +49,7 @@ export function saveObjectProject(p:ObjectProject,expected:ObjectProject|null=nu
   writeLibrary(upsertProject(items,clean));
   return clean;
 }
-export function deleteObjectProject(id?:string){const items=readLibrary(),target=id??items[0]?.id;writeLibrary(items.filter(p=>p.id!==target));}
+export function deleteObjectProject(id?:string|readonly string[]){writeLibrary(withoutProjects(readLibrary(),id));}
 export function renameObjectProject(id:string,name:string){const project=readLibrary().find(p=>p.id===id);if(!project)throw new Error('项目不存在。');return saveObjectProject({...project,name:projectName(name)},project);}
 export class PresenceGate{
  private committed:boolean|null=null;private candidate:boolean|null=null;private count=0;

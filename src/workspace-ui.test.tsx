@@ -47,11 +47,14 @@ test('MQTT downloads match trigger versus continuous outputs',async()=>{
 
 test('empty libraries offer category-specific creation while populated libraries keep project actions',async()=>{
  const {ProjectLibrary}=await import('./ProjectLibrary');
- const props={id:'test-library',mobileActive:true,icon:Activity,empty:'暂无项目',onOpen:()=>{},onRename:()=>{},onDelete:()=>{},onCreate:()=>{},onDeleteAll:()=>{}};
+ const props={id:'test-library',mobileActive:true,icon:Activity,empty:'暂无项目',onOpen:()=>{},onRename:()=>{},onDelete:()=>{},onCreate:()=>{},onDeleteAll:()=>{},onRetry:()=>{}};
  for(const title of ['动作追踪','视觉识别','声音识别']){
  const html=renderToStaticMarkup(<ProjectLibrary {...props} title={title} items={[]}/>);
  assert.match(html,/class="library-create"/);assert.ok(html.includes('aria-label="新建'+title+'"'));
  }
  const populated=renderToStaticMarkup(<ProjectLibrary {...props} title="动作追踪" items={[{id:'1',name:'My wave',detail:'hand'}]}/>);
  assert.ok(!populated.includes('class="library-create"'));assert.match(populated,/My wave/);assert.match(populated,/重命名项目 My wave/);
+ assert.match(populated,/删除全部/);
+ const failed=renderToStaticMarkup(<ProjectLibrary {...props} title="动作追踪" status="error" items={[]}/>);
+ assert.match(failed,/role="alert".*重试/);assert.doesNotMatch(failed,/删除全部|暂无项目|项目数量/);
 });

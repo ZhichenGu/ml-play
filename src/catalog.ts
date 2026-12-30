@@ -2,6 +2,11 @@ export function withProjectId<T extends object>(project:T&{id?:string}):T&{id:st
 export function upsertProject<T extends {id?:string}>(items:T[],value:T):T[]{if(!value.id)throw new Error('项目缺少标识。');return [value,...items.filter(p=>p.id!==value.id)];}
 export function projectName(name:string){const value=name.trim();if(!value||value.length>80)throw new Error('项目名称需为 1–80 个字符。');return value;}
 
+export function withoutProjects<T extends {id?:string}>(items:T[],id:string|readonly string[]|undefined){
+  const ids=new Set(typeof id==='string'?[id]:id??[items[0]?.id]);
+  return items.filter(item=>!ids.has(item.id));
+}
+
 export class ProjectConflict extends Error {
   constructor(){super('项目已在其他页面修改或删除。请先导出当前修改，再重新打开项目。');}
 }

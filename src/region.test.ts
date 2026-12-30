@@ -1,5 +1,37 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {DwellGate,DEFAULT_REGION,validRegion} from './region';import {validateProject} from './core';
 const inside:[number,number]=[.5,.5],outside:[number,number]=[.1,.1];
+test('a missing confidence field stays compatible, but invalid pose confidence pauses all consumers',async()=>{
+ const {regionPoint,usablePoint}=await import('./region');
+ const {extract}=await import('./core');
+ const {focusedFrame}=await import('./focus');
+ const {trackedFeatures}=await import('./lab-motion');
+ const {relationFrame,relationValue,DEFAULT_RELATION}=await import('./relation');
+ const {CoordinateSampler,defaultCoordinates}=await import('./coordinates');
+ const points=Array.from({length:33},(_,i)=>({x:.1+i*.01,y:i/50,z:0,visibility:1}));
+ const raw=extract('pose',points)!;
+ const sampler=new CoordinateSampler('pose',defaultCoordinates('pose'));
+ assert.ok(raw&&sampler.step(points,0).frame);
+ for(const confidence of [NaN,Infinity,-Infinity,.44]){
+   points[15].visibility=confidence;
+   assert.equal(extract('pose',points),null);
+   assert.equal(focusedFrame('pose',points,[15],1),null);
+   assert.equal(trackedFeatures(raw,{mode:'pose',focus:[15]}),null);
+   assert.equal(regionPoint('pose',points,{...DEFAULT_REGION,point:15}),null);
+   assert.equal(relationValue('pose',relationFrame('pose',points),DEFAULT_RELATION),null);
+   assert.deepEqual(sampler.step(points,200),{frame:null,due:false});
+ }
+ assert.ok(usablePoint('pose',{x:0,y:0}));
+ assert.ok(usablePoint('pose',{x:0,y:0,visibility:.45}));
+ for(const mode of ['hand','face'] as const)assert.ok(usablePoint(mode,{x:0,y:0,visibility:0}));
+});
+test('invalid input interrupts timing without releasing a completed dwell',()=>{
+ const g=new DwellGate(),r={...DEFAULT_REGION,seconds:.1};
+ g.step(inside,0,r);g.step(null,NaN,r);
+ assert.equal(g.step(inside,101,r).fire,false);
+ assert.equal(g.step(inside,201,r).fire,true);
+ g.step(outside,250,r);g.step(null,NaN,r);g.step(outside,480,r);
+ g.step(inside,500,r);assert.equal(g.step(inside,700,r).fire,false);
+});
 function dwell(g:DwellGate,start:number){for(let t=start;t<start+1000;t+=100)assert.equal(g.step(inside,t,DEFAULT_REGION).fire,false);return g.step(inside,start+1000,DEFAULT_REGION);}
 test('dwell fires once and needs a confirmed exit to rearm',()=>{const g=new DwellGate();assert.equal(dwell(g,0).fire,true);assert.equal(g.step(inside,1100,DEFAULT_REGION).fire,false);g.step(outside,1200,DEFAULT_REGION);g.step(outside,1400,DEFAULT_REGION);assert.equal(dwell(g,1500).fire,true);});
 test('loss interrupts timing without rearming a fired event',()=>{const g=new DwellGate();g.step(inside,0,DEFAULT_REGION);g.step(null,100,DEFAULT_REGION);assert.equal(dwell(g,200).fire,true);g.step(null,1300,DEFAULT_REGION);assert.equal(dwell(g,1400).fire,false);});

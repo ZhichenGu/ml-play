@@ -14,14 +14,15 @@ type ProjectLibraryProps = {
   empty: string;
   items: LibraryItem[];
   onOpen: (id: string) => void;
-  onRename: (id: string) => void;
-  onDelete: (id: string) => void;
+  onRename: (id: string, name: string) => void;
+  onDelete: (id: string, name: string) => void;
   onCreate: () => void;
   onDeleteAll: () => void;
+  onRetry: () => void;
 };
 
 export function ProjectLibrary({
-  id, mobileActive, status = 'ready', title, icon: Icon, empty, items, onOpen, onRename, onDelete, onCreate, onDeleteAll,
+  id, mobileActive, status = 'ready', title, icon: Icon, empty, items, onOpen, onRename, onDelete, onCreate, onDeleteAll, onRetry,
 }: ProjectLibraryProps) {
   const label = t(title);
   return <section id={id} className="recent-projects" data-mobile-active={mobileActive} aria-labelledby={id+'-title'}>
@@ -29,22 +30,23 @@ export function ProjectLibrary({
       <span className="library-icon"><Icon size={19} aria-hidden="true"/></span>
       <h2 id={id+'-title'}>{label}</h2>
       {status==='ready'&&<span className="library-count"><span className="sr-only">{t('项目数量：{0}',items.length)}</span><span aria-hidden="true">{items.length}</span></span>}
-      {status==='ready' && items.length>0 && <button type="button" className="icon-button library-delete-all"
+      {status==='ready' && items.length>0 && <button type="button" className="library-delete-all"
         aria-label={t('删除{0}的全部项目',label)} title={t('删除该分类全部项目')} onClick={onDeleteAll}>
-        <Trash2 size={16} aria-hidden="true"/>
+        {t('删除全部')}
       </button>}
     </header>
     {status!=='ready' ? <p className="library-status" role={status==='error'?'alert':'status'}>
       {t(status==='error'?'项目列表读取失败。':'正在读取项目…')}
+      {status==='error'&&<button type="button" className="library-create" onClick={onRetry}>{t('重试')}</button>}
     </p> : items.length ? <ul className="library-items" role="list">
       {items.map(item => <li className="recent-project-row" key={item.id}>
         <button type="button" className="recent-card" title={item.name} onClick={()=>item.id&&onOpen(item.id)}>
           <span><strong>{item.name}</strong><small title={item.detail}>{item.detail}</small></span>
         </button>
-        <button type="button" className="icon-button" title={t('重命名')} aria-label={t('重命名项目 {0}',item.name)} onClick={()=>item.id&&onRename(item.id)}>
+        <button type="button" className="icon-button" title={t('重命名')} aria-label={t('重命名项目 {0}',item.name)} onClick={()=>item.id&&onRename(item.id,item.name)}>
           <Pencil size={16} aria-hidden="true"/>
         </button>
-        <button type="button" className="icon-button" title={t('删除')} aria-label={t('删除项目 {0}',item.name)} onClick={()=>item.id&&onDelete(item.id)}>
+        <button type="button" className="icon-button" title={t('删除')} aria-label={t('删除项目 {0}',item.name)} onClick={()=>item.id&&onDelete(item.id,item.name)}>
           <Trash2 size={16} aria-hidden="true"/>
         </button>
       </li>)}

@@ -1,6 +1,6 @@
 import type {Action,Frame,Project} from './core';
 import {actionHandKey,storedHandInputs,type HandInputKey,type HandInputs} from './hand-learning';
-import {medianVector,poseQuality,vectorDistance} from './learning';
+import {poseQuality,vectorDistance} from './learning';
 export type Anchor={vector:number[];value:number;scope?:HandInputKey};
 export function buildAnchors(actions:Action[],project?:Project):Anchor[]{
  if(project?.handTracking){
@@ -8,9 +8,21 @@ export function buildAnchors(actions:Action[],project?:Project):Anchor[]{
    if(!keys.size)throw new Error('至少训练两个不同目标数值的稳定姿态。');
    return [...keys].flatMap(scope=>buildAnchors(actions.filter(a=>actionHandKey(project,a)===scope)).map(anchor=>({...anchor,scope})));
  }
- const anchors=actions.filter(a=>a.trained).flatMap(a=>a.samples.filter(s=>s.split!=='test'&&!s.negative&&poseQuality(s).valid).map(s=>({vector:medianVector(s.frames),value:a.controlValue??0})));
+ const anchors:Anchor[]=[];
+ for(const action of actions){
+   if(!action.trained)continue;
+   for(const sample of action.samples){
+     if(sample.split==='test'||sample.negative)continue;
+     const pose=poseQuality(sample);
+     if(pose.valid)anchors.push({vector:pose.vector.slice(),value:action.controlValue??0});
+   }
+ }
  if(new Set(anchors.map(a=>a.value)).size<2)throw new Error('至少训练两个不同目标数值的稳定姿态。');
- for(const a of anchors)for(const b of anchors){if(a.vector.length!==b.vector.length)throw new Error('示例维度不一致，请重新录制。');if(a.value!==b.value&&vectorDistance(a.vector,b.vector)<.03)throw new Error('不同数值的姿态过于相似，请重新示范。');}
+ for(const [i,a] of anchors.entries())for(let j=i+1;j<anchors.length;j++){
+   const b=anchors[j];
+   if(a.vector.length!==b.vector.length)throw new Error('示例维度不一致，请重新录制。');
+   if(a.value!==b.value&&vectorDistance(a.vector,b.vector)<.03)throw new Error('不同数值的姿态过于相似，请重新示范。');
+ }
  return anchors.filter((a,i)=>anchors.findIndex(b=>b.value===a.value&&vectorDistance(a.vector,b.vector)<.00001)===i);
 }
 export function predictValue(shape:number[],anchors:Anchor[]):number|null{

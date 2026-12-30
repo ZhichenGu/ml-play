@@ -5,6 +5,15 @@ import {buildTemplates,type Action,type Frame,type Project,type Sample} from './
 function frames(value:number,noise:number):Frame[]{return Array.from({length:31},(_,i)=>({t:i*50,points:[],shape:[value+Math.sin(i)*noise,value+Math.cos(i)*noise],root:[.3,.4],scale:.1}));}
 function sample(id:string,value:number,noise:number,split:'train'|'test',negative=false):Sample{return {id,frames:frames(value,noise),duration:1500,negative,split};}
 const action=(id:string,value:number):Action=>({id,name:id,effect:'serial',serial:{text:'YES',lineEnding:'lf'},color:'#dddddd',threshold:.8,trained:true,samples:[sample('train-'+id,value,.005,'train')]});
+test('legacy string IDs stay distinct from the null no-event marker',()=>{
+ for(const id of ['','constructor','toString','__proto__']){
+   const a={...action('A',0),id};
+   a.samples.push(sample('__proto__',.02,.008,'test'));
+   const report=evaluateProject({schemaVersion:1,name:'IDs',mode:'hand',feature:'shape',learning:'pose',actions:[a],updatedAt:''});
+   assert.equal(report.positiveCorrect,1);
+   assert.deepEqual(report.trials[0].events.map(e=>e.id),[id]);
+ }
+});
 test('held-out evaluation counts correct poses, unknown rejection, missed classes and confusion without mutating project data',()=>{
   const a=action('a',0),b=action('b',1),independent=sample('a-correct',.02,.008,'test');
   a.samples.push(independent,sample('a-confused',1.03,.009,'test'),sample('a-miss',3.02,.006,'test'),sample('negative',3,.008,'test',true),{...a.samples[0],id:'copied-train',split:'test'},{...independent,id:'copied-test'});

@@ -9,11 +9,10 @@ import {FeatureGuide} from './FeatureGuide';
 import {MotionComparison} from './MotionComparison';
 import {DeferredHandProject} from './DeferredHandProject';
 import {CoordinateHands,coordinateHandSide} from './coordinate-hands';
-import {HandLearningInput,actionHandKey,actionHandLabel,deferredHandLearning,type HandInputs} from './hand-learning';
+import {HandLearningInput,actionHandKey,deferredHandLearning,type HandInputs} from './hand-learning';
 import {prepareCameraAssets,initializeCameraTask} from './camera-assets';
-import {CameraPlaceholder} from './CameraPlaceholder';
+import {CameraPlaceholder,cameraHints} from './CameraPlaceholder';
 import {createCoordinates} from './coordinates';
-import {CoordinateStudio} from './CoordinateStudio';
 import {OscPanel,sendOsc} from './OscPanel';
 import {HandFeedback} from './HandFeedback';
 import {WorkspaceSettings} from './HandSettings';
@@ -24,7 +23,6 @@ import {labEnabled,buildLabTemplates,LAB_DEFAULTS} from './lab-motion';
 import {FloatingPreview} from './WorkspacePreview';
 import {LearnLinks,LearnPage} from './Learn';
 import type {GuideId} from './learn-content';
-import {AudioStudio} from './AudioStudio';
 import {audioTitle,newAudioProject,listAudioProjects,renameAudioProject,deleteAudioProject,cleanAudioProject,type AudioProject} from './audio';
 import {DEFAULT_RELATION,relationValue,defaultRelationPoints,selectRelationPoint,relationFrame,relationDistance} from './relation';
 import {RelationControls} from './RelationControls';
@@ -42,7 +40,6 @@ import {LanguageSwitch,useLanguage} from './LanguageSwitch';
 import {t, messageT} from './i18n';
 import {recordingQuality} from './recording';
 import {RecordingControls} from './RecordingControls';
-import {ObjectStudio} from './ObjectStudio';
 import {listObjectProjects,renameObjectProject,deleteObjectProject,newObjectProject,cleanObjectProject,type ObjectProject} from './objects';
 import {Skeleton} from './Skeleton';
 import {PointPicker} from './PointPicker';
@@ -52,8 +49,8 @@ import {FocusControls} from './FocusControls';
 import {changeFocus,focusedFrame,frameBlend,recommendedPoints} from './focus';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { AudioLines, Camera, Hand, ScanFace, PersonStanding, Plus, Play, Square, Circle, ArrowRight, ArrowLeft, Download, FolderOpen, Layers, Sparkles, Settings2, Trash2, Video, X, ChevronRight, ChevronDown, RotateCcw, Activity, AlertCircle, Pencil, Github } from 'lucide-react';
-import { appendSample, MAX_SAMPLES_PER_ACTION, buildTemplates, energy, extract, sequence, validateProject, type Action, type Frame, type Mode, type Project, type Sample, type Point, type HandTracking } from './core';
+import { AudioLines, Camera, Hand, ScanFace, PersonStanding, Plus, Play, Square, Circle, ArrowRight, ArrowLeft, Download, FolderOpen, Layers, Trash2, X, ChevronRight, ChevronDown, Activity, AlertCircle, Pencil, Github } from 'lucide-react';
+import { appendSample, MAX_SAMPLES_PER_ACTION, scoreFor, buildTemplates, energy, extract, sequence, validateProject, type Action, type Frame, type Mode, type Project, type Sample, type Point, type HandTracking } from './core';
 import { deleteProject, listProjects, getProject, renameProject, saveProject } from './storage';
 import { SerialPanel, useSerialOutput } from './SerialPanel';
 import { DEFAULT_MESSAGE } from './serial';
@@ -69,10 +66,22 @@ import type {ValueReport} from './continuous-check';
 import type { EvaluationReport } from './evaluation';
 import './style.css';
 
+// Independent workspaces don't need to delay the library or tracking. If a
+// chunk is unavailable no editor has mounted yet. Never reload existing edits.
+function studioUnavailable(){
+  return {default:()=> <main className="library-status" role="alert">
+    {t('工作台加载失败，请重新加载后再打开项目。')}
+    <button type="button" className="secondary" onClick={()=>location.reload()}>{t('重新加载')}</button>
+  </main>};
+}
+const CoordinateStudio=React.lazy(()=>import('./CoordinateStudio').then(m=>({default:m.CoordinateStudio}),studioUnavailable));
+const AudioStudio=React.lazy(()=>import('./AudioStudio').then(m=>({default:m.AudioStudio}),studioUnavailable));
+const ObjectStudio=React.lazy(()=>import('./ObjectStudio').then(m=>({default:m.ObjectStudio}),studioUnavailable));
+
 const MODES = {
-  hand: {name:'手部追踪',icon:Hand,description:'追踪手指关节与整只手的运动。适合捏合、展开手指、画圈等动作。',hint:'将一只手完整放入画面，保持手指清晰可见。'},
-  face: {name:'面部追踪',icon:ScanFace,description:'追踪面部关键点与表情变化。适合张嘴、眨眼与连续表情。',hint:'正对摄像头，保持面部完整可见，避免过暗的环境。'},
-  pose: {name:'身体追踪',icon:PersonStanding,description:'追踪身体关节与运动轨迹。适合抬手、伸展与全身动作。',hint:'后退一些，让肩、髋、手腕和脚踝都进入画面。'},
+  hand: {name:'手部追踪',icon:Hand,description:'追踪手指关节与整只手的运动。适合捏合、展开手指、画圈等动作。'},
+  face: {name:'面部追踪',icon:ScanFace,description:'追踪面部关键点与表情变化。适合张嘴、眨眼与连续表情。'},
+  pose: {name:'身体追踪',icon:PersonStanding,description:'追踪身体关节与运动轨迹。适合抬手、伸展与全身动作。'},
 };
 const COLORS=['#dddddd','#bcbcbc','#969696','#737373','#474747'];
 const uid=()=>crypto.randomUUID();
@@ -105,7 +114,7 @@ function App() {
   const [trackingLoad,setTrackingLoad]=useState<'loading'|'error'|'ready'>('loading');
   const [libraryErrors,setLibraryErrors]=useState({vision:false,audio:false});
   const [importError,setImportError]=useState('');
-  const [renaming,setRenaming]=useState<{kind:'tracking'|'objects'|'audio';id:string;name:string}|null>(null);
+  const [renaming,setRenaming]=useState<{kind:InputCategory;id:string;name:string}|null>(null);
   const shortcut=useRef<((e:KeyboardEvent)=>void)|null>(null);
   useEffect(()=>{const handler=(e:KeyboardEvent)=>shortcut.current?.(e);window.addEventListener('keydown',handler);return()=>window.removeEventListener('keydown',handler);},[]);
   function refreshMedia(category:'audio'|'vision'){
@@ -117,7 +126,9 @@ function App() {
     setLibraryErrors(previous=>({...previous,[category]:failed}));
   }
   async function refreshTracking(){
-    try{setTrackingProjects(await listProjects());setTrackingLoad('ready');}
+    try{
+      setTrackingProjects(await listProjects());setTrackingLoad('ready');
+    }
     catch{setTrackingLoad('error');}
   }
   useEffect(()=>{
@@ -146,7 +157,7 @@ function App() {
   const [recording,setRecording]=useState(false); const [countdown,setCountdown]=useState<number|null>(null);
   const [recordProgress,setRecordProgress]=useState(0); const [duration,setDuration]=useState(3);
   const [running,setRunning]=useState(false); const runningRef=useRef(false);
-  const [scores,setScores]=useState<Record<string,number>>({}); const [locked,setLocked]=useState(false);
+  const [scores,setScores]=useState<Record<string,number>>({});
   const [tab,setTab]=useState<'samples'|'run'|'test'>('samples'); const [negative,setNegative]=useState(false);
   const [testValue,setTestValue]=useState(0);
   const [testRound,setTestRound]=useState<number>();
@@ -161,7 +172,7 @@ function App() {
   const [valueReport,setValueReport]=useState<ValueReport|null>(null);
   useEffect(()=>{setReport(null);setValueReport(null);},[project]);
   const [testReplay,setTestReplay]=useState<Sample|null>(null);
-  const [replay,setReplay]=useState<Sample|null>(null); const [replayIndex,setReplayIndex]=useState(0);
+  const [replay,setReplay]=useState<Sample|null>(null);
   const [logs,setLogs]=useState<{name:string;time:string;manual:boolean;result?:string}[]>([]);
   const [signal,setSignal]=useState<{id:string;result:'matched'|'sent'|'failed'}|null>(null);
   const signalTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
@@ -172,7 +183,13 @@ function App() {
   const serial=useSerialOutput();
   const mqtt=useMqttOutput();
   const [mqttDirty,setMqttDirty]=useState(false);
-  const [deletion,setDeletion]=useState<{kind:'project'|'action'|'sample'|'category';name:string;bulk?:{category:'tracking'|'objects'|'audio';ids:string[]};id?:string;actionId?:string}|null>(null);
+  type Deletion={name:string}&(
+    | {kind:'category';category:InputCategory;ids:string[]}
+    | {kind:'project';category:InputCategory;id:string}
+    | {kind:'action';id:string}
+    | {kind:'sample';id:string;actionId:string}
+  );
+  const [deletion,setDeletion]=useState<Deletion|null>(null);
   const [deleting,setDeleting]=useState(false);
   const stageRef=useRef<HTMLDivElement>(null);
   const cameraHeadingRef=useRef<HTMLDivElement>(null);
@@ -211,11 +228,11 @@ function App() {
     video.addEventListener('resize',resize);
     return ()=>video.removeEventListener('resize',resize);
   },[page]);
-  function openCreate(category:InputCategory|null=null){opening.current++;setNotice('');setHandTracking('single');setInputCategory(category);setPage('create');}
+  function openCreate(category:InputCategory|null=null){opening.current++;setImportError('');setNotice('');setHandTracking('single');setInputCategory(category);setPage('create');}
   function update(fn:(p:Project)=>Project) {setProject(p=>p?{...fn(p),updatedAt:new Date().toISOString()}:p);}
   function changeDuration(value:number) {setDuration(value);update(p=>({...p,recordingDuration:value}));}
   function editAction(fn:(a:Action)=>Action) {update(p=>({...p,actions:p.actions.map(a=>a.id===selected?fn(a):a)}));}
-  function stopRun() {dwell.current=new DwellGate();setDwellProgress(0);continuousEpoch.current++;continuous.current=null;continuousSend.current=null;setContinuousValue(null);runningRef.current=false;setRunning(false);setLocked(false);recognizer.current=null;setScores({});setPoseLabelId(null);setRecognitionStatus('未运行');}
+  function stopRun() {dwell.current=new DwellGate();setDwellProgress(0);continuousEpoch.current++;continuous.current=null;continuousSend.current=null;setContinuousValue(null);runningRef.current=false;setRunning(false);recognizer.current=null;setScores({});setPoseLabelId(null);setRecognitionStatus('未运行');}
   function stopCamera() {setPinnedPreview(false);cameraStartup.current?.abort();cameraStartup.current=null;setCameraLoadingText('');setCameraStartupError('');
     handInput.current.reset();controlHand.current=undefined;
     generation.current++;cancelAnimationFrame(rafRef.current);workerRef.current?.terminate();workerRef.current=null;
@@ -231,6 +248,7 @@ function App() {
     setPage('home');
   }
   async function returnHome(){
+    opening.current++;
     const flush=saveGuard.current;
     if(flush){
       const success=await flush();
@@ -274,9 +292,8 @@ function App() {
     if(kind==='tracking'){
       try{await renameProject(id,name);}finally{await refreshTracking();}
     }else{
-      const category=kind==='audio'?'audio':'vision';
-      try{await withLibraryLock(category,()=>kind==='audio'?renameAudioProject(id,name):renameObjectProject(id,name));}
-      finally{refreshMedia(category);}
+      try{await withLibraryLock(kind,()=>kind==='audio'?renameAudioProject(id,name):renameObjectProject(id,name));}
+      finally{refreshMedia(kind);}
     }
   }
   function enter(p:Project) {setMobileActions(false);setMobileDetails(true);setFeatureGuide(false);setInteractionGuide(null);setMediaGuide(null);if(deferredHandLearning(p)){cancelEvaluation();stopCamera();void serial.disconnect();mqtt.reset();setProject(null);setCoordinateProject(null);setDeferredProject(p);setPage('deferred');setNotice('');return;}if((p.learning??'dynamic')==='dynamic'&&p.lab===undefined&&!p.labBaseline)p={...p,lab:{...LAB_DEFAULTS},actions:p.actions.map(a=>({...a,trained:false}))};p=withProjectId(p);cancelEvaluation();setReport(null);setTestRound(undefined);setTestValue(0);setCaptureSplit('train');setNegative(false);setTab('samples');stopCamera();void serial.disconnect();mqtt.reset();setSourceSize({width:640,height:480});setDuration(p.recordingDuration??3);p={...p,actions:p.actions.map((a,i)=>({...a,color:['#bdf1c9','#bcd7ff','#f4c5af','#d5c6ff','#f3df9c'].includes(a.color)?COLORS[i%COLORS.length]:a.color}))};setProject(p.learning==='coordinates'?null:p);setCoordinateProject(p.learning==='coordinates'?p:null);setSelected(p.actions[0]?.id??'');setMode(p.mode);setPage(p.learning==='coordinates'?'coordinates':'studio');setNotice('');setLogs([]);setSignal(null);}
@@ -296,42 +313,33 @@ function App() {
     if(a.effect==='mqtt'){void mqtt.send(a.mqtt??DEFAULT_MQTT_MESSAGE).then(()=>{showSignal(a,'sent');recordEvent(a,manual,'MQTT 已提交');}).catch(e=>{showSignal(a,'failed');setNotice(e instanceof Error?e.message:'MQTT 发送失败。');recordEvent(a,manual,'MQTT 未发送');});return;}
     recordEvent(a,manual);
   }
-  function requestDelete(value:NonNullable<typeof deletion>) {cancelEvaluation();stopRun();setDeletion(value);}
-  function requestCategory(category:'tracking'|'objects'|'audio',name:string){const items=category==='tracking'?trackingProjects:category==='objects'?objectProjects:audioProjects;const ids=items.flatMap(p=>p.id?[p.id]:[]);if(ids.length)requestDelete({kind:'category',name,bulk:{category,ids}});}
+  function requestDelete(value:Deletion) {
+    opening.current++;setImportError('');cancelEvaluation();stopRun();setDeletion(value);
+  }
   async function confirmDelete() {
     if(!deletion||deleting)return;
-    if(deletion.bulk){
-      const {category,ids}=deletion.bulk;
-      setDeleting(true);
-      try{
-        const remove=category==='tracking'?deleteProject:category==='objects'?deleteObjectProject:deleteAudioProject;
-        const failed=category==='tracking'?await deleteBatch(ids,remove)
-          :await withLibraryLock(category==='audio'?'audio':'vision',()=>deleteBatch(ids,remove));
-        if(category==='tracking')await refreshTracking();
-        else refreshMedia(category==='objects'?'vision':'audio');
-        setDeletion(null);
-        setNotice(failed.length?t('有 {0} 个项目未删除，请重试。',failed.length):t('已删除该分类的全部项目。'));
-      }catch{setDeletion(null);setImportError('本地删除失败。');}
-      finally{setDeleting(false);}
-      return;
-    }
-    if(deletion.kind==='project'){
-      setDeleting(true);
-      try{
-        const id=deletion.id;
-        if(id?.startsWith('audio:')){
-          await withLibraryLock('audio',()=>deleteAudioProject(id.slice(6)));
-          refreshMedia('audio');
-        }else if(id?.startsWith('object:')){
-          await withLibraryLock('vision',()=>deleteObjectProject(id.slice(7)));
-          refreshMedia('vision');
-        }else{
-          await deleteProject(id??projectRef.current?.id);
-          if(page==='studio')finishLeaving();else await refreshTracking();
+    if(deletion.kind==='category'||deletion.kind==='project'){
+      const {category}=deletion;
+      const ids=deletion.kind==='category'?deletion.ids:[deletion.id];
+      const remove=category==='tracking'?deleteProject:category==='vision'?deleteObjectProject:deleteAudioProject;
+      async function removeSelection(){
+        try{await remove(ids);return [];}
+        catch(error){
+          if(ids.length===1)throw error;
+          return deleteBatch(ids,remove);
         }
-        setDeletion(null);setNotice('项目已从本地移除，已导出的项目文件不受影响。');
-      }catch{setDeletion(null);setNotice('本地删除失败。');}
-      finally{setDeleting(false);}
+      }
+      setDeleting(true);
+      try{
+        const failed=category==='tracking'?await removeSelection():await withLibraryLock(category,removeSelection);
+        if(page==='studio')finishLeaving();
+        else if(category==='tracking')await refreshTracking();
+        else refreshMedia(category);
+        if(failed.length)setImportError(`有 ${failed.length} 个项目未删除，请重试。`);
+        else setNotice(deletion.kind==='category'?'已删除所选项目。':'项目已从本地移除，已导出的项目文件不受影响。');
+      }catch{
+        if(page==='home')setImportError('本地删除失败。');else setNotice('本地删除失败。');
+      }finally{setDeleting(false);setDeletion(null);}
     }else if(deletion.kind==='action'){
       const remaining=projectRef.current?.actions.filter(a=>a.id!==deletion.id)??[];
       update(p=>({...p,actions:remaining}));if(selected===deletion.id)setSelected(remaining[0]?.id??'');setDeletion(null);setScores({});setNotice('动作已删除，其他动作已保留。');
@@ -340,11 +348,11 @@ function App() {
     }
   }
   function applyRecognition(result:RecognitionResult) {
-    setScores(result.scores);setLocked(result.locked);setPoseLabelId(result.state==='recognized'?result.labelId:null);
+    setScores(result.scores);setPoseLabelId(result.state==='recognized'?result.labelId:null);
     const label=projectRef.current?.actions.find(a=>a.id===result.labelId)?.name??'';
     const text=result.state==='lost'?'追踪丢失 · 暂停触发':result.state==='unknown'?'未知或不确定的姿态':result.state==='confirming'?`稳定确认中：${label}`:result.state==='recognized'?`当前姿态：${label}`:result.state==='locked'?'已触发 · 等待动作退出后复位':'等待完整动作';
     setRecognitionStatus(text);
-    if(result.eventId){const a=projectRef.current?.actions.find(a=>a.id===result.eventId);if(a)execute(a);}
+    if(result.eventId!==null){const a=projectRef.current?.actions.find(a=>a.id===result.eventId);if(a)execute(a);}
   }
   function setFocus(ids:number[]|undefined){
     if(!project||inProgress||running||ids?.length===0)return;
@@ -591,24 +599,29 @@ function App() {
     if(!action||!project)return;
     const training=action.samples.filter(s=>s.split!=='test'&&!s.negative);
     const valid=isPose?training.filter(s=>poseQuality(s).valid):training.filter(s=>energy(sequence(s.frames,project.feature))>=.025);
-    if(!valid.length||labEnabled(project)&&!buildLabTemplates({...project,actions:[{...action,trained:true}]}).some(t=>!t.negative)){setNotice(isPose?'没有稳定的训练正例。录制时请保持一种姿态；独立测试录制不参与训练。':'没有足够变化的训练正例。请录制完整动作，独立测试录制不参与训练。');return;}
-    const unique=isPose?buildPosePrototypes([{...action,trained:true}]).filter(t=>!t.negative).length:(labEnabled(project)?buildLabTemplates({...project,actions:[{...action,trained:true}]}):buildTemplates([{...action,trained:true}],project.feature)).filter(t=>!t.negative).length;
+    const actions=[{...action,trained:true,samples:training}];
+    const models=!valid.length?[]:isPose?buildPosePrototypes(actions):
+      labEnabled(project)?buildLabTemplates({...project,actions}):buildTemplates(actions,project.feature);
+    const unique=models.length;
+    if(!unique){setNotice(isPose?'没有稳定的训练正例。录制时请保持一种姿态；独立测试录制不参与训练。':'没有足够变化的训练正例。请录制完整动作，独立测试录制不参与训练。');return;}
     stopRun();editAction(a=>({...a,trained:true}));if(isContinuous){setNotice('数值示例已训练；请训练另一个不同数值的姿态，再开始运行。');return;}setNotice(`已构建 ${unique} 个不同的${isPose?'姿态原型':'动作模板'}。${training.length>valid.length?`${training.length-valid.length} 条质量不足的训练录制未采用。`:''}${valid.length>unique?'相同录制已合并。':''}请用独立测试检查效果，匹配分数不是准确率。`);
   }
   function startRun() {
     if(!project)return;
-    if((isContinuous&&action?[action]:project.actions).some(a=>(isRegion||isContinuous||a.trained)&&a.effect==='serial')&&serial.status!=='connected'){setNotice('有动作使用串口输出，请先连接串口，再开始运行。');return;}
-    if((isContinuous&&action?[action]:project.actions).some(a=>(isRegion||isContinuous||a.trained)&&a.effect==='mqtt')&&mqttDirty){setNotice('MQTT 有未保存修改，请先保存配置。');return;}
-    if((isContinuous&&action?[action]:project.actions).some(a=>(isRegion||isContinuous||a.trained)&&a.effect==='mqtt')&&mqtt.state!=='connected'){setNotice('有动作使用 MQTT 输出，请先保存配置并连接 Broker。');return;}
+    const outputs=(isContinuous&&action?[action]:project.actions).filter(a=>isRegion||isContinuous||a.trained).map(a=>a.effect);
+    if(outputs.includes('serial')&&serial.status!=='connected'){setNotice('有动作使用串口输出，请先连接串口，再开始运行。');return;}
+    if(outputs.includes('mqtt')&&mqttDirty){setNotice('MQTT 有未保存修改，请先保存配置。');return;}
+    if(outputs.includes('mqtt')&&mqtt.state!=='connected'){setNotice('有动作使用 MQTT 输出，请先保存配置并连接 Broker。');return;}
     if(isContinuous){try{const controller=new ContinuousController(buildAnchors(project.actions,project));const output=action;if(!output)return;const epoch=++continuousEpoch.current;continuous.current=controller;continuousSend.current=value=>{if(continuousBusy.current)return;continuousBusy.current=true;const sending=output.effect==='osc'?sendOsc(value,output.osc):output.effect==='serial'?serial.send({...output.serial??DEFAULT_MESSAGE,text:valueMessage(output.serial?.text??'',value)}):output.effect==='mqtt'?mqtt.send({...output.mqtt??DEFAULT_MQTT_MESSAGE,payload:valueMessage(output.mqtt?.payload??'',value)}):Promise.resolve();void sending.catch(()=>{if(epoch===continuousEpoch.current){stopRun();setNotice('连续输出失败，已停止；请检查连接。');}}).finally(()=>{continuousBusy.current=false;});};runningRef.current=true;setRunning(true);setTab('run');setRecognitionStatus('等待有效姿态');setNotice('');return;}catch(e){setNotice((e as Error).message);return;}}
     if(isRegion){dwell.current=new DwellGate();runningRef.current=true;setRunning(true);setRecognitionStatus('等待目标');setNotice('');return;}
     const next=new Recognizer(project);
     if(!next.ready){setNotice('请先录制可用的训练正例并完成训练。');return;}
-    recognizer.current=next;setScores({});setLocked(false);runningRef.current=true;setRunning(true);setTab('run');setNotice('');setPoseLabelId(null);setRecognitionStatus(isPose?'等待姿态':'等待完整动作');
+    recognizer.current=next;setScores({});runningRef.current=true;setRunning(true);setTab('run');setNotice('');setPoseLabelId(null);setRecognitionStatus(isPose?'等待姿态':'等待完整动作');
   }
   function exportProject() {if(!project)return;const url=URL.createObjectURL(new Blob([JSON.stringify(trackingProjectFile(project))],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=(project.name.replace(/[\\/:*?"<>|]/g,'_')||'映动项目')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
   async function importFile(file?:File) {
     if(!file)return;
+    if(fileRef.current)fileRef.current.value='';
     setImportError('');
     const request=++opening.current;
     try{
@@ -626,8 +639,7 @@ function App() {
         if(request!==opening.current)return;
         setHomeLibrary('tracking');enter(imported);
       }
-    }catch(e){const message=e instanceof SyntaxError?'无法读取项目文件。':e instanceof Error?e.message:'无法读取项目文件。';if(page==='home')setImportError(message);else setNotice(message);}
-    if(fileRef.current)fileRef.current.value='';
+    }catch(e){if(request!==opening.current)return;const message=e instanceof SyntaxError?'无法读取项目文件。':e instanceof Error?e.message:'无法读取项目文件。';if(page==='home')setImportError(message);else setNotice(message);}
   }
   shortcut.current=e=>{
     const blocked=e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||e.isComposing||(recordingKeyTarget(e.target,e.key)&&!(e.key===' '&&e.target instanceof HTMLAnchorElement&&!isRegion))||!!document.querySelector('dialog[open]')||page!=='studio';
@@ -683,7 +695,6 @@ function App() {
   const mobileOtherPose=isContinuous&&action?.trained&&!ready?project?.actions.find(a=>a.id!==action.id&&!a.trained):undefined;
   const latestMobileTrigger=logs[0]!==mobileTriggerBaseline.current&&!logs[0]?.manual?logs[0]:undefined;
   function mobileStep(){
-    if(camera!=='on')return t('请先开启摄像头');
     if(running){
       if(isContinuous)return continuousValue===null?t('等待有效姿态'):t('实时数值')+' '+continuousValue.toFixed(3);
       if(latestMobileTrigger)return t('已触发：{0}',latestMobileTrigger.name);
@@ -702,20 +713,28 @@ function App() {
       t(project?.mode==='face'?(isPose?'保持一种表情。':'录下一遍完整的表情变化。'):project?.mode==='pose'?(isPose?'保持一种身体姿态。':'录下一遍完整的身体动作。'):isPose?'保持一种姿态，例如握拳。':'录下一遍完整动作，例如向右挥手。');
   }
   function startMobileRun(){mobileTriggerBaseline.current=logs[0];startRun();}
+  const libraries=page==='home'?[
+    {category:'tracking',label:'追踪',title:'动作追踪',icon:Activity,empty:'手部、面部或身体',status:trackingLoad,
+      items:trackingProjects.map(p=>({id:p.id,name:p.name,detail:t(MODES[p.mode].name)+' · '+t(libraryMethods[learningMode(p)])+(deferredHandLearning(p)?' · '+t('已暂存'):'')}))},
+    {category:'vision',label:'视觉',title:'视觉识别',icon:Camera,empty:'物体检测、计数或条件',status:libraryErrors.vision?'error':'ready',
+      items:objectProjects.map(p=>({id:p.id,name:p.name,detail:t(p.task==='count'?'人数与物体计数':p.task==='condition'?'自定义视觉条件':'物体检测 · API')+' · '+p.label}))},
+    {category:'audio',label:'声音',title:'声音识别',icon:AudioLines,empty:'关键词、声音事件或音量',status:libraryErrors.audio?'error':'ready',
+      items:audioProjects.map(p=>({id:p.id,name:p.name,detail:t(audioTitle(p.task))}))},
+  ] as const:[];
   const projectTools=project&&<>
     <button className="icon-button" title={t("删除当前项目")} aria-label={t("删除当前项目")} disabled={inProgress}
-      onClick={()=>requestDelete({kind:'project',name:project.name})}><Trash2 size={16}/></button>
+      onClick={()=>project.id&&requestDelete({kind:'project',category:'tracking',id:project.id,name:project.name})}><Trash2 size={16}/></button>
     <button className="secondary small" disabled={inProgress} onClick={exportProject}><Download size={15}/>{t("导出项目")}</button>
   </>;
   return <div className={page==='home'?'app home-page':'app'}>
     <input ref={fileRef} type="file" accept=".json,application/json" className="sr-only" tabIndex={-1} onChange={e=>void importFile(e.target.files?.[0])}/>
-    <header className="topbar"><button className="brand" onClick={()=>void returnHome()} aria-label={t("返回首页")}><span className="brand-mark"><Activity size={21}/></span><strong>Platform</strong></button><div className="top-right"><LanguageSwitch/><span className="local-badge"><span/>{page==='objects'?t("云端 API"):t("本地运行")}</span><span className="version">{t("版本")} {PREVIEW_VERSION}</span>{import.meta.env.MODE !== 'desktop' && <form method="post" action="/auth/logout" onSubmit={()=>{window.dispatchEvent(new Event('motion-stop'));cancelEvaluation();stopCamera();void serial.disconnect();mqtt.reset();}}><button className="text-button" type="submit">{t("退出")}</button></form>}</div></header>
+    <header className="topbar"><button className="brand" onClick={()=>void returnHome()} aria-label={t("返回首页")}><span className="brand-mark"><Activity size={21}/></span><strong>Platform</strong></button><div className="top-right"><LanguageSwitch/><span className="local-badge"><span/>{page==='objects'||(page==='audio'&&audioProject?.task!=='volume')?t("云端 API"):t("本地运行")}</span><span className="version">{t("版本")} {PREVIEW_VERSION}</span>{import.meta.env.MODE !== 'desktop' && <form method="post" action="/auth/logout" onSubmit={()=>{window.dispatchEvent(new Event('motion-stop'));cancelEvaluation();stopCamera();void serial.disconnect();mqtt.reset();}}><button className="text-button" type="submit">{t("退出")}</button></form>}</div></header>
     {notice&&<div className="notice" role="status"><AlertCircle size={17}/><span>{messageT(notice)}</span><button className="icon-button" onClick={()=>setNotice('')} aria-label={t("关闭提示")}><X size={16}/></button></div>}
     {page==='home'&&<><main className="project-home">
       <div className="home-title">
-        <div><h1>{t("项目")}</h1><p>{t("项目保存在此设备上。")}</p></div>
+        <div><h1>{t("项目")}</h1><p>{t(import.meta.env.MODE==='desktop'?'项目保存在此设备上。':'项目保存在此浏览器中，换设备前请先导出。')}</p></div>
         <div className="home-actions">
-          <button className="secondary" onClick={()=>fileRef.current?.click()}><FolderOpen size={17} aria-hidden="true"/>{t("打开项目")}</button>
+          <button className="secondary" title={t("从 JSON 文件导入副本")} onClick={()=>{opening.current++;fileRef.current?.click();}}><FolderOpen size={17} aria-hidden="true"/>{t("导入项目")}</button>
           <button className="primary" onClick={()=>openCreate()}><Plus size={17} aria-hidden="true"/>{t("新建项目")}</button>
         </div>
       </div>
@@ -724,23 +743,25 @@ function App() {
         <button className="icon-button" onClick={()=>setImportError('')} aria-label={t('关闭提示')}><X size={16} aria-hidden="true"/></button>
       </div>}
       <div className="mobile-library-selector" role="group" aria-label={t('项目分类')}>
-        {([
-          ['tracking','追踪',trackingLoad==='ready'?trackingProjects.length:null],
-          ['vision','视觉',libraryErrors.vision?null:objectProjects.length],
-          ['audio','声音',libraryErrors.audio?null:audioProjects.length],
-        ] as const).map(([category,label,count])=><button key={category} type="button"
-          aria-pressed={homeLibrary===category} aria-controls={'home-library-'+category} onClick={()=>setHomeLibrary(category)}>
+        {libraries.map(({category,label,status,items})=><button key={category} type="button"
+          aria-pressed={homeLibrary===category} aria-controls={'home-library-'+category} onClick={()=>{opening.current++;setHomeLibrary(category);}}>
           <strong>{t(label)}</strong>
-          {count!==null&&<span><span className="sr-only">{t('项目数量：{0}',count)}</span><span aria-hidden="true">{count}</span></span>}
+          {status==='ready'&&<span><span className="sr-only">{t('项目数量：{0}',items.length)}</span><span aria-hidden="true">{items.length}</span></span>}
         </button>)}
       </div>
       <div className="library-grid">
-      <ProjectLibrary id="home-library-tracking" status={trackingLoad} mobileActive={homeLibrary==='tracking'} onCreate={()=>openCreate('tracking')} icon={Activity} title="动作追踪" onDeleteAll={()=>requestCategory('tracking','动作追踪')} empty="暂无追踪项目" items={trackingProjects.map(p=>({id:p.id,name:p.name,detail:t(MODES[p.mode].name)+' · '+t(libraryMethods[learningMode(p)])+(deferredHandLearning(p)?' · '+t('已暂存'):'')}))} onOpen={id=>void openStored('tracking',id)} onRename={id=>{const p=trackingProjects.find(p=>p.id===id);if(p)setRenaming({kind:'tracking',id,name:p.name});}} onDelete={id=>{const p=trackingProjects.find(p=>p.id===id);if(p)requestDelete({kind:'project',id,name:p.name});}}/>
-      <ProjectLibrary id="home-library-vision" status={libraryErrors.vision?'error':'ready'} mobileActive={homeLibrary==='vision'} onCreate={()=>openCreate('vision')} icon={Camera} title="视觉识别" onDeleteAll={()=>requestCategory('objects','视觉识别')} empty="暂无视觉识别项目" items={objectProjects.map(p=>({id:p.id,name:p.name,detail:t(p.task==='count'?'人数与物体计数':p.task==='condition'?'自定义视觉条件':'物体检测 · API')+' · '+p.label}))} onOpen={id=>void openStored('vision',id)} onRename={id=>{const p=objectProjects.find(p=>p.id===id);if(p)setRenaming({kind:'objects',id,name:p.name});}} onDelete={id=>{const p=objectProjects.find(p=>p.id===id);if(p)requestDelete({kind:'project',id:'object:'+id,name:p.name});}}/>
-
-      <ProjectLibrary id="home-library-audio" status={libraryErrors.audio?'error':'ready'} mobileActive={homeLibrary==='audio'} onCreate={()=>openCreate('audio')} icon={AudioLines} title="声音识别" onDeleteAll={()=>requestCategory('audio','声音识别')} empty="暂无声音项目" items={audioProjects.map(p=>({id:p.id,name:p.name,detail:t(audioTitle(p.task))}))} onOpen={id=>void openStored('audio',id)} onRename={id=>{const p=audioProjects.find(p=>p.id===id);if(p)setRenaming({kind:'audio',id,name:p.name});}} onDelete={id=>{const p=audioProjects.find(p=>p.id===id);if(p)requestDelete({kind:'project',id:'audio:'+id,name:p.name});}}/>
+        {libraries.map(({category,label,...library})=><ProjectLibrary key={category} id={'home-library-'+category}
+          {...library} mobileActive={homeLibrary===category} onCreate={()=>openCreate(category)}
+          onRetry={()=>{if(category==='tracking'){setTrackingLoad('loading');void refreshTracking();}else refreshMedia(category);}}
+          onOpen={id=>void openStored(category,id)}
+          onRename={(id,name)=>{opening.current++;setImportError('');setRenaming({kind:category,id,name});}}
+          onDelete={(id,name)=>requestDelete({kind:'project',category,id,name})}
+          onDeleteAll={()=>{
+            const ids=library.items.flatMap(p=>p.id?[p.id]:[]);
+            if(ids.length)requestDelete({kind:'category',category,name:library.title,ids});
+          }}/>)}
       </div>
-      <LearnLinks onOpen={id=>{setNotice('');setGuideId(id);setPage('learn');}}/>
+      <LearnLinks onOpen={id=>{opening.current++;setNotice('');setGuideId(id);setPage('learn');}}/>
     </main>
     <footer className="home-links">
         <span className="mobile-home-version">{t("版本")} {PREVIEW_VERSION}</span>
@@ -750,9 +771,11 @@ function App() {
     {page==='learn'&&<LearnPage guideId={guideId} onSelect={setGuideId} onBack={()=>setPage('home')}/>}
     {page==='deferred'&&deferredProject&&<DeferredHandProject project={deferredProject} onBack={()=>{setDeferredProject(null);setPage('home');}}/>}
     {page==='create' &&<main className="create-page"><button className="text-button create-back" aria-label={t("返回首页")} onClick={()=>setPage('home')}><ArrowLeft size={16}/>{t("返回首页")}</button><div className="create-heading"><div className="create-title-row"><h1>{t("新建项目")}</h1><p className="output-summary">{t("通过 Serial 连接 Arduino、MQTT 连接 ESP32，或通过 OSC 桥接连接接收软件。")}</p></div></div><label className="project-name">{t("项目名称")}<input maxLength={80} value={name} onChange={e=>setCustomName(e.target.value)} placeholder={t("给你的交互起个名字")}/></label><CreateChoices category={inputCategory} onCategory={setInputCategory} mode={mode} onMode={setMode} learning={learning} onLearning={setLearning} handTracking={handTracking} onHandTracking={setHandTracking} modes={MODES} visual={visualTask} onVisual={setVisualTask} audio={audioTask} onAudio={setAudioTask} footer={<button className="primary" disabled={!name.trim()||!inputCategory} onClick={()=>{if(!inputCategory)return;setExisting(false);setHomeLibrary(inputCategory);setImportError('');if(inputCategory==='audio'){setAudioProject(newAudioProject(name.trim(),audioTask));setPage('audio');setMediaGuide(audioTask);return;}if(inputCategory==='vision'){setObjectProject({...newObjectProject(name.trim(),visualTask),task:visualTask,minCount:1});setPage('objects');setMediaGuide(visualTask);}else {enter({schemaVersion:1,name:name.trim(),mode,learning,serialBaudRate:115200,...newTrackingRules(mode,learning),...(mode==='hand'&&learning==='dynamic'?{handPath:'palm' as const}:{}),...(learning==='coordinates'?{coordinates:createCoordinates(mode,handTracking==='single'?'single':'dual')}:{}),feature:learning==='dynamic'?(mode==='hand'?'path':'both'):'shape',actions:(learning==='continuous'?[{...makeAction(),name:t(mode==='hand'?'握拳':mode==='face'?'闭嘴':'站立'),controlValue:0},{...makeAction(1),name:t(mode==='hand'?'张掌':mode==='face'?'张嘴':'下蹲'),controlValue:1}]:[makeAction()]),updatedAt:new Date().toISOString()});if(learning==='dynamic')setFeatureGuide(true);else setInteractionGuide(learning);}}}>{t("进入工作台")}<ArrowRight size={18}/></button>}/></main>}
+    <React.Suspense fallback={<main className="library-status" role="status">{t('正在打开工作台…')}</main>}>
     {page==='coordinates'&&coordinateProject&&<CoordinateStudio initial={coordinateProject} existing={existing} guard={saveGuard} onExplain={()=>setInteractionGuide('coordinates')} onBack={returnHome}/>}
     {page==='audio'&&audioProject&&<AudioStudio initial={audioProject} existing={existing} guard={saveGuard} onBack={returnHome} onSaved={()=>refreshMedia('audio')}/>}
     {page==='objects'&&objectProject&&<ObjectStudio initial={objectProject} existing={existing} guard={saveGuard} onBack={returnHome} onSaved={p=>p?refreshMedia('vision'):finishLeaving()}/>}
+    </React.Suspense>
     {page==='studio'&&project&&<main style={{'--frame-ratio':camera==='on'?sourceSize.width/sourceSize.height:16/9} as React.CSSProperties} className={"studio hand-control "+(isRegion?"region-studio":"")+(cameraLayout?" camera-layout":"")+(mobileTrackingStudio?' mobile-hand-studio':'')+(mobileHandDynamic?' mobile-hand-dynamic':'')+(mobileActions?' mobile-actions-open':'')+(mobileDetails?' mobile-details-open':'')}><div className="project-toolbar"><div><button className="toolbar-back" aria-label={t("工作空间")} title={t("工作空间")} onClick={()=>void returnHome()}><ArrowLeft size={19}/></button><h1 title={project.name}>{project.name}</h1><button className="toolbar-rename" aria-label={t('重命名')} title={t('重命名')} disabled={inProgress||running} onClick={()=>setRenaming({kind:'tracking',id:project.id!,name:project.name})}><Pencil size={15}/></button><span className="tag">{t(MODES[project.mode].name)}</span>{project.handTracking&&<span className="tag">{t(project.handTracking==='single'?'单手':project.handTracking==='dual'?'双手':'混合')}</span>}<span className="tag learning-badge">{isRegion?t(isRelation?"动作关系":"区域与停留"):isContinuous?t('连续控制'):isPose?t("姿态分类"):t("动态动作")}</span>{learningMode(project)!=='dynamic'&&<button type="button" className="text-button interaction-explain" disabled={inProgress||running} onClick={()=>setInteractionGuide(learningMode(project) as HandDemoKind)}>{t('动画示意')}</button>}{!isRegion&&!isContinuous&&!isPose&&<FeatureChoices inline recommended={project.recommendedFeature} hand={project.mode==='hand'} value={project.feature} disabled={inProgress||running} onChange={chooseFeature} onExplain={()=>setFeatureGuide(true)}/>}</div>{isRegion?<div className="workflow" aria-label={t('规则设置流程')}><span className="done-step"><b>1</b><span className="step-label">{t('选择检测点')}</span></span><i/><span className={running?'done-step':'active-step'}><b>2</b><span className="step-label">{t(isRelation?'设置关系':'设置区域')}</span></span><i/><span className={running?'active-step':''}><b>3</b><span className="step-label">{t('运行交互')}</span></span></div>:<div className="workflow"><span className="done-step"><b>1</b><span className="step-label">{t("选择输入")}</span></span><i/><span className={positive?'done-step':'active-step'}><b>2</b><span className="step-label">{t("录制示例")}</span></span><i/><span className={action?.trained?'done-step':positive?'active-step':''}><b>3</b><span className="step-label">{t("训练动作")}</span></span><i/><span className={running?'active-step':''}><b>4</b><span className="step-label">{t("运行交互")}</span></span></div>}<div className="toolbar-actions"><ProjectSaveStatus status={saveStatus}/>{projectTools}</div></div>
       <ProjectSaveIssue status={saveStatus} exportDraft={inProgress?undefined:exportProject}/>
 
@@ -764,7 +787,7 @@ function App() {
         <ProjectSaveStatus status={saveStatus} mobile/>
       </div>}
       <div className="workspace"><aside className="actions-panel" id="tracking-actions"><div className="panel-title"><h2>{t(isContinuous?"目标姿态":"我的动作")}</h2><span>{project.actions.length.toString().padStart(2,'0')}</span></div><div className="action-list">{!project.actions.length&&<p className="no-actions">{t("暂无动作，请点击“添加动作”。")}</p>}{project.actions.map((a,i)=><ActionItem key={a.id} action={a} index={i} selected={selected===a.id} rule={isRegion}  disabled={inProgress||(isContinuous&&running)} renameDisabled={running} controlValue={isContinuous?a.controlValue??0:undefined} onSelect={()=>{setMobileActions(false);setSelected(a.id);if(project.handTracking){setFrame(null);smooth.current=null;}}} onRename={name=>update(p=>({...p,actions:p.actions.map(item=>item.id===a.id?{...item,name}:item)}))}/>)}</div><button hidden={isRegion&&project.actions.length>0} className="add-action" disabled={inProgress||project.actions.length>=12} onClick={()=>{stopRun();const a={...makeAction(project.actions.length,project.actions.map(a=>a.name)),...(project.handTracking?{handCount:project.handTracking==='dual'?2 as const:1 as const,hand:'any' as const}:{})};update(p=>({...p,actions:[...p.actions,a]}));setSelected(a.id);setMobileActions(false);if(project.handTracking)setFrame(null);}}><Plus size={16}/>{t('添加动作')}</button>{project.handTracking&&action&&<div className="hand-action-scope"><label className="field">{t('使用哪只手')}<select aria-label={t('动作使用哪只手')} value={action.hand??'any'} disabled={inProgress||running||!!action.samples.length} onChange={e=>{stopRun();handInput.current.reset();controlHand.current=undefined;setFrame(null);editAction(a=>({...a,hand:e.target.value as 'any'|'left'|'right'}));}}><option value="any">{t('任意一只')}</option><option value="left">{t('仅左手')}</option><option value="right">{t('仅右手')}</option></select></label>{!!action.samples.length&&<small>{t('已有示范的手别已保留。')}</small>}</div>}{!isRegion&&action&&<div className="hand-target-edit">{isContinuous&&targetSetting}<button className="icon-button" aria-label={t("删除动作 {0}",action.name)} disabled={inProgress||running} onClick={()=>requestDelete({kind:'action',name:action.name,id:action.id})}><Trash2 size={15}/></button></div>}<div className="input-mode"><Camera size={17}/><span>{t("摄像头输入")}<small>{t("单人 · 本机处理")}</small></span></div></aside>
-      <section className="center-panel"><div className="camera-heading"><div ref={cameraHeadingRef}><h2>{t("实时画面")}</h2><span className={'camera-state '+(camera==='on'&&(project.handTracking?visibleHands>0:isRegion?ruleTargetVisible:!!frame)?'is-on':'')}><span/>{camera==='loading'?(cameraLoadingText||t("正在加载模型")):camera==='on'?project.handTracking?t(visibleHands===2?'双手已检测':visibleHands===1?'单手已检测':'等待手部'):(isRegion?ruleTargetVisible:!!frame)?t("追踪中"):!isRegion&&project.mode==='pose'&&previewPoints.length?t("身体已检测 · 全身不完整"):t("模型已就绪 · 等待目标"):t("摄像头未开启")}</span></div>{camera==='on'&&<div className="camera-tools">{project.mode==='face'&&<button className="text-button" aria-pressed={denseFace} onClick={()=>setDenseFace(v=>!v)}>{t(denseFace?'简洁点位':'密集点位（高级）')}</button>}<button className="text-button" aria-pressed={pinnedPreview} onClick={()=>setPinnedPreview(v=>!v)}>{t(pinnedPreview?'自动小预览':'小预览')}</button><button className="text-button" onClick={stopCamera}><Square size={13}/>{t("关闭摄像头")}</button></div>}</div>{learningMode(project)==='dynamic'&&action&&<MotionComparison key={project.id+':'+action.id} action={action} mode={project.mode} feature={project.feature} frame={frame} camera={camera==='on'} headingRef={cameraHeadingRef} stage={stageRef} sourceSize={sourceSize} focus={project.focus} handPath={project.handPath} recording={recording||countdown!==null} onOpenChange={setComparisonOpen}/>}<div className="tracking-camera-stage"><div className="camera-view" ref={stageRef}><div className="camera-content" style={{inset:0}}><video ref={videoRef} autoPlay playsInline muted onLoadedMetadata={e=>{const v=e.currentTarget;setSourceSize({width:v.videoWidth||640,height:v.videoHeight||480});}}/>{camera==='on'&&<canvas ref={trackedImage} aria-hidden="true" style={{position:'absolute',inset:0,width:'100%',height:'100%',transform:'scaleX(-1)'}}/>}{(!comparisonOpen||project.feature==='path')&&<Skeleton points={previewPoints} mode={project.mode} hidePoints={project.mode==='hand'&&camera==='on'&&!comparisonOpen} focus={isRegion?(isRelation?(project.relation?.points??defaultRelationPoints(project.mode)):[project.region?.point??(project.mode==='face'?1:0)]):(project.focus??recommendedPoints(project.mode))}/>}{camera==='on'&&!comparisonOpen&&<PointPicker dense={denseFace} compact={cameraLayout} pair={isRelation} points={project.handTracking?(frame?.points.slice(0,21)??[]):previewPoints} mode={project.mode} selected={!isRegion?(project.focus??recommendedPoints(project.mode)):isRelation?(project.relation?.points??defaultRelationPoints(project.mode)):(project.region?.point!==undefined?[project.region.point]:project.mode==='pose'?[]:[project.mode==='hand'?0:1])} region={!isRegion||isRelation?undefined:project.region??DEFAULT_REGION} onSelect={choosePoint}/>}{isRegion&&!isRelation&&<div className="dwell-region" style={{left:(project.region??DEFAULT_REGION).x*100+'%',top:(project.region??DEFAULT_REGION).y*100+'%',width:(project.region??DEFAULT_REGION).width*100+'%',height:(project.region??DEFAULT_REGION).height*100+'%'}}/>}</div>{camera!=='on'&&<CameraPlaceholder loading={camera==='loading'} status={cameraLoadingText} error={cameraStartupError} hint={project.handTracking&&actionHandKey(project,action??project.actions[0])==='dual'?'将双手完整放入画面，保持手指清晰可见。':MODES[project.mode].hint} onStart={()=>void startCamera()}/>}{camera==='on'&&<><div className="camera-hud"><span><span className="live-dot"/>LIVE</span><span>{ms}{t("ms / 检测")}{fallback?t("· 兼容模式"):''}</span></div>{!isRegion&&!comparisonOpen&&!running&&!inProgress&&<div className="camera-point-hint">{t("点击画面中的点可添加或移除")}</div>}{!isRegion&&<CameraRecordingKeys recording={recording} preparing={countdown!==null} disabled={running||evaluating||!frame||!action||action.samples.length>=MAX_SAMPLES_PER_ACTION} onStart={startRecording} onSave={()=>finishRecording(true)} onCancel={cancelRecording}/>}<div className="camera-hint">{isRegion&&!previewPoints.length?t(project.mode==='hand'?'未检测到手部，请将手完整放入画面。':project.mode==='face'?'未检测到面部，请正对摄像头。':'未检测到身体，请进入画面。'):!isRegion&&project.focus?t('请让关注点及必要的参考点清晰可见。'):isRegion?t(isRelation?'选择 A 或 B，再点击画面中的骨骼点。':'点击骨骼点选择检测位置；红点进入区域后开始计时。'):project.mode==='pose'&&previewPoints.length&&!frame?t("已检测到身体。请让肩、髋、手腕、膝盖和脚踝清晰入镜后再录制。"):t(project.handTracking&&action&&actionHandKey(project,action)==='dual'?'将双手完整放入画面，保持手指清晰可见。':MODES[project.mode].hint)}</div></>}{countdown!==null&&<div className="countdown">{countdown}<small>{t("准备好你的动作")}</small></div>}{recording&&<div className="recording-banner"><span className="rec-dot"/>{t("正在录制")}{negative?t("负例"):t("示例")}<span>{(recordProgress*duration).toFixed(2)} / {duration.toFixed(2)} s</span><div style={{width:recordProgress*100+'%'}}/></div>}</div>
+      <section className="center-panel"><div className="camera-heading"><div ref={cameraHeadingRef}><h2>{t("实时画面")}</h2>{camera==='on'&&<span className={'camera-state '+((project.handTracking?visibleHands>0:isRegion?ruleTargetVisible:!!frame)?'is-on':'')}><span/>{project.handTracking?t(visibleHands===2?'双手已检测':visibleHands===1?'单手已检测':'等待手部'):(isRegion?ruleTargetVisible:!!frame)?t("追踪中"):!isRegion&&project.mode==='pose'&&previewPoints.length?t("身体已检测 · 全身不完整"):t("模型已就绪 · 等待目标")}</span>}</div>{camera==='on'&&<div className="camera-tools">{project.mode==='face'&&<button className="text-button" aria-pressed={denseFace} onClick={()=>setDenseFace(v=>!v)}>{t(denseFace?'简洁点位':'密集点位（高级）')}</button>}<button className="text-button" aria-pressed={pinnedPreview} onClick={()=>setPinnedPreview(v=>!v)}>{t(pinnedPreview?'自动小预览':'小预览')}</button><button className="text-button" onClick={stopCamera}><Square size={13}/>{t("关闭摄像头")}</button></div>}</div>{learningMode(project)==='dynamic'&&action&&<MotionComparison key={project.id+':'+action.id} action={action} mode={project.mode} feature={project.feature} frame={frame} camera={camera==='on'} headingRef={cameraHeadingRef} stage={stageRef} sourceSize={sourceSize} focus={project.focus} handPath={project.handPath} recording={recording||countdown!==null} onOpenChange={setComparisonOpen}/>}<div className="tracking-camera-stage"><div className="camera-view" ref={stageRef}><div className="camera-content" style={{inset:0}}><video ref={videoRef} autoPlay playsInline muted onLoadedMetadata={e=>{const v=e.currentTarget;setSourceSize({width:v.videoWidth||640,height:v.videoHeight||480});}}/>{camera==='on'&&<canvas ref={trackedImage} aria-hidden="true" style={{position:'absolute',inset:0,width:'100%',height:'100%',transform:'scaleX(-1)'}}/>}{(!comparisonOpen||project.feature==='path')&&<Skeleton points={previewPoints} mode={project.mode} hidePoints={project.mode==='hand'&&camera==='on'&&!comparisonOpen} focus={isRegion?(isRelation?(project.relation?.points??defaultRelationPoints(project.mode)):[project.region?.point??(project.mode==='face'?1:0)]):(project.focus??recommendedPoints(project.mode))}/>}{camera==='on'&&!comparisonOpen&&<PointPicker dense={denseFace} compact={cameraLayout} pair={isRelation} points={project.handTracking?(frame?.points.slice(0,21)??[]):previewPoints} mode={project.mode} selected={!isRegion?(project.focus??recommendedPoints(project.mode)):isRelation?(project.relation?.points??defaultRelationPoints(project.mode)):(project.region?.point!==undefined?[project.region.point]:project.mode==='pose'?[]:[project.mode==='hand'?0:1])} region={!isRegion||isRelation?undefined:project.region??DEFAULT_REGION} onSelect={choosePoint}/>}{isRegion&&!isRelation&&<div className="dwell-region" style={{left:(project.region??DEFAULT_REGION).x*100+'%',top:(project.region??DEFAULT_REGION).y*100+'%',width:(project.region??DEFAULT_REGION).width*100+'%',height:(project.region??DEFAULT_REGION).height*100+'%'}}/>}</div>{camera!=='on'&&<CameraPlaceholder loading={camera==='loading'} status={cameraLoadingText} error={cameraStartupError} hint={project.handTracking&&actionHandKey(project,action??project.actions[0])==='dual'?cameraHints.dual:cameraHints[project.mode]} onStart={()=>void startCamera()}/>}{camera==='on'&&<><div className="camera-hud"><span><span className="live-dot"/>LIVE</span><span>{ms}{t("ms / 检测")}{fallback?t("· 兼容模式"):''}</span></div>{!isRegion&&!comparisonOpen&&!running&&!inProgress&&<div className="camera-point-hint">{t("点击画面中的点可添加或移除")}</div>}{!isRegion&&<CameraRecordingKeys recording={recording} preparing={countdown!==null} disabled={running||evaluating||!frame||!action||action.samples.length>=MAX_SAMPLES_PER_ACTION} onStart={startRecording} onSave={()=>finishRecording(true)} onCancel={cancelRecording}/>}<div className="camera-hint">{isRegion&&!previewPoints.length?t(project.mode==='hand'?'未检测到手部，请将手完整放入画面。':project.mode==='face'?'未检测到面部，请正对摄像头。':'未检测到身体，请进入画面。'):!isRegion&&project.focus?t('请让关注点及必要的参考点清晰可见。'):isRegion?t(isRelation?'选择 A 或 B，再点击画面中的骨骼点。':'点击骨骼点选择检测位置；红点进入区域后开始计时。'):project.mode==='pose'&&previewPoints.length&&!frame?t("已检测到身体。请让肩、髋、手腕、膝盖和脚踝清晰入镜后再录制。"):t(project.handTracking&&action&&actionHandKey(project,action)==='dual'?cameraHints.dual:cameraHints[project.mode])}</div></>}{countdown!==null&&<div className="countdown">{countdown}<small>{t("准备好你的动作")}</small></div>}{recording&&<div className="recording-banner"><span className="rec-dot"/>{t("正在录制")}{negative?t("负例"):t("示例")}<span>{(recordProgress*duration).toFixed(2)} / {duration.toFixed(2)} s</span><div style={{width:recordProgress*100+'%'}}/></div>}</div>
         {mobileTrackingStudio&&camera==='on'&&<div className="mobile-camera-metrics">
           <span><i className="live-dot"/>LIVE</span>
           <span>{ms}{t("ms / 检测")}</span>
@@ -772,7 +795,7 @@ function App() {
         </div>}
       </div>
       {mobileTrackingStudio&&<div className="mobile-hand-summary">
-        <p role={running&&isContinuous?undefined:"status"} hidden={camera==='loading'} className={running&&!isContinuous&&latestMobileTrigger?'is-triggered':''}>{mobileStep()}</p>
+        {camera==='on'&&<p role={running&&isContinuous?undefined:"status"} className={running&&!isContinuous&&latestMobileTrigger?'is-triggered':''}>{mobileStep()}</p>}
         <button className="text-button mobile-details-toggle" type="button" disabled={inProgress}
           aria-expanded={mobileDetails} aria-controls={isRegion?'tracking-rule-feedback':'tracking-workspace-tabs'} onClick={()=>setMobileDetails(v=>!v)}>
           {t(isRegion?'规则详情':'录制记录与运行详情')}<ChevronDown size={16} aria-hidden="true"/>
@@ -823,10 +846,10 @@ function App() {
       </aside>}
       {isRegion?<aside className="hand-feedback rule-feedback" id="tracking-rule-feedback" aria-label={t("实时反馈")}><h2>{t(isRelation?"动作关系":"区域与停留")}</h2><div className="region-readout" role="status"><strong>{running?messageT(recognitionStatus):t(isRelation?"稳定确认进度":"停留进度")}</strong>{isRelation&&(project.relation??DEFAULT_RELATION).rule==='distance'&&<p>{t('当前距离：{0}（相对尺寸）',relationDistance(relationFrame(project.mode,rulePoints),project.mode,project.relation??DEFAULT_RELATION)?.toFixed(2)??'—')}</p>}<progress max="1" value={dwellProgress}/><p>{(dwellProgress*100).toFixed(0)}%</p></div>
         <p className="hand-guidance">{t(isRelation?'按 P 调整检测点、关系和稳定时间。':'按 P 调整检测点、区域大小和停留时间。')}</p>
-      </aside>:<><div className="capture-bar"><div><span className="section-kicker">{running?t("实时匹配"):t("录制示例")}</span><p>{running?(isContinuous?messageT(recognitionStatus):recognitionStatus):!action?t("先添加或选择一个动作。"):action.samples.length>=MAX_SAMPLES_PER_ACTION?t("已达到 {0} 次录制，请先删除不需要的录制。", MAX_SAMPLES_PER_ACTION):isContinuous&&captureSplit==='test'?t('保持目标值 {0} 对应的姿态，录制将保存到独立测试。',testValue):t("{0}将追加到“{1}”。{2}", captureSplit==='test'?(testRound?t("第 {0} 轮",testRound):t("独立测试")):t("训练"), action.name, isPose?t("请保持一种姿态。"):t("请完整做一遍动作。"))}</p></div>{running?<button className="secondary" onClick={stopRun}><Square size={15}/>{t("停止运行")}</button>:<RecordingControls recording={recording} preparing={countdown!==null} disabled={camera!=='on'||!frame||!action||action.samples.length>=MAX_SAMPLES_PER_ACTION} hasSamples={!!action?.samples.length} onStart={startRecording} onCancel={cancelRecording} onSave={()=>finishRecording(true)}/>}</div>
+      </aside>:<><div className="capture-bar"><div><span className="section-kicker">{running?t("实时匹配"):t("录制示例")}</span><p>{running?messageT(recognitionStatus):!action?t("先添加或选择一个动作。"):action.samples.length>=MAX_SAMPLES_PER_ACTION?t("已达到 {0} 次录制，请先删除不需要的录制。", MAX_SAMPLES_PER_ACTION):isContinuous&&captureSplit==='test'?t('保持目标值 {0} 对应的姿态，录制将保存到独立测试。',testValue):t("{0}将追加到“{1}”。{2}", captureSplit==='test'?(testRound?t("第 {0} 轮",testRound):t("独立测试")):t("训练"), action.name, isPose?t("请保持一种姿态。"):t("请完整做一遍动作。"))}</p></div>{running?<button className="secondary" onClick={stopRun}><Square size={15}/>{t("停止运行")}</button>:<RecordingControls recording={recording} preparing={countdown!==null} disabled={camera!=='on'||!frame||!action||action.samples.length>=MAX_SAMPLES_PER_ACTION} hasSamples={!!action?.samples.length} onStart={startRecording} onCancel={cancelRecording} onSave={()=>finishRecording(true)}/>}</div>
       <div className="tabs" id="tracking-workspace-tabs"><button title={trainingIssueHint} className={tab==='samples'?'active':''} onClick={()=>{setTab('samples');if(isContinuous&&!inProgress&&!running)chooseRound(undefined);}}>{trainingIssueHint&&<i className="recording-issue-dot" role="img" aria-label={trainingIssueHint}/ >}{t("动作录制")}<span>{action?.samples.length??0}</span></button><button hidden={isContinuous} className={tab==='run'?'active':''} onClick={()=>setTab('run')}>{t("运行反馈")}</button><button  className={tab==='test'?'active':''} onClick={()=>{setTab('test');if(isContinuous&&!inProgress&&!running)setCaptureSplit('test');}}>{t(isContinuous&&ready?"换个位置测试":"独立测试")}<span>{testCount}</span></button></div>
-      {tab==='samples'?<div className="samples-area">{!action?.samples.length?<div className="empty-samples"><Layers size={24} strokeWidth={1.4}/><div><strong>{t("暂无录制")}</strong><p>{t("只保存骨骼数据，不保存视频。")}</p></div></div>:<HistoryList label="动作录制列表" latestKey={action.id+':'+action.samples[action.samples.length-1].id}><div className="sample-list">{action.samples.map((s,i)=>({s,i})).reverse().map(({s,i})=><div className="sample-row" key={s.id}><span className="sample-number">{(i+1).toString().padStart(2,'0')}</span><div><strong>{t("第")}{i+1}{t("次录制")}{s.testRound&&' · '+t("第 {0} 轮",s.testRound)}{s.testValue!==undefined&&' · '+t('目标 {0}',s.testValue)}{s.negative?t(" · 负例"):''}</strong><small>{(s.duration/1000).toFixed(2)}{t("秒 ·")}{s.frames.length}{t("个采样点")}{isPose&&s.split!=='test'&&!poseQuality(s).valid?t(" · 姿态不够稳定"):''}</small>{trainingIssues[s.id]&&<details className="training-issue"><summary>{t('训练内检查')} · {t(OUTCOMES[trainingIssues[s.id].outcome])}</summary>
- <p>{t(tips[trainingIssues[s.id].outcome]!)}</p><button className="secondary small" onClick={()=>setTestReplay(s)}>{t('回放这条录制')}</button><ConfusionReview project={project} trial={trainingIssues[s.id]} group={Object.values(trainingIssues)}/></details>}</div><select className="sample-split" aria-label={t("第 {0} 次录制用途", i+1)} value={s.split??'train'} disabled={inProgress||running||isContinuous} onChange={e=>changeSplit(s.id,e.target.value as 'train'|'test')}><option value="train">{t("训练")}</option><option value="test">{t("独立测试")}</option></select><div className="sample-wave" aria-hidden="true">{Array.from({length:25},(_,k)=><i key={k} style={{height:8+Math.min(24,Math.abs((s.frames[Math.min(s.frames.length-1,Math.floor(k*s.frames.length/25))]?.shape[3]??0))*15)}}/>)}</div><button className="icon-button" aria-label={t("回放示例 {0}", i+1)} disabled={inProgress||running} onClick={()=>{setReplay(s);setReplayIndex(0);}}><Play size={15}/></button><button className="icon-button" disabled={inProgress||running} aria-label={t("删除示例 {0}", i+1)} onClick={()=>requestDelete({kind:'sample',name:t("第 {0} 次录制", i+1),id:s.id,actionId:action.id})}><Trash2 size={15}/></button></div>)}</div></HistoryList>}</div>:tab==='run'?isContinuous?null:<div className="run-area">{isContinuous?<div className="continuous-readout" role="status"><strong>{t('实时数值')}</strong><output>{continuousValue===null?'—':continuousValue.toFixed(3)}</output><meter min="0" max="1" value={continuousValue??0}/><p>{t('范围 0–1；追踪丢失或超出示例范围时暂停输出。')}</p></div>:<div className="match-list">{project.actions.map(a=><div className="match-row" key={a.id}><div><strong>{a.name}</strong><span>{a.trained?((scores[a.id]??0)*100).toFixed(2)+' / 100':t("待训练")}</span></div><div className="meter"><i style={{width:(scores[a.id]??0)*100+'%'}}/><span style={{left:a.threshold*100+'%'}}/></div></div>)}<small>{t("匹配程度用于比较动作相似性，不代表正确概率。")}</small></div>}<div className="event-log" hidden={isContinuous}><strong>{t("最近触发")}</strong>{!logs.length?<p>{t("完整动作匹配成功后，会在这里留下记录。")}</p>:<HistoryList label="触发记录列表" latestKey={logs.length+':'+logs[0].time}>{logs.map((l,i)=><p key={i}><span>{l.time}</span>{l.name}<small>{l.result?messageT(l.result):(l.manual?t("手动测试"):t("动作匹配"))}</small></p>)}</HistoryList>}</div></div>:<><section className="round-controls" aria-label={t('跨场次测试')}>
+      {tab==='samples'?<div className="samples-area">{!action?.samples.length?<div className="empty-samples"><Layers size={24} strokeWidth={1.4}/><div><strong>{t("暂无录制")}</strong><p>{t("只保存骨骼数据，不保存视频。")}</p></div></div>:<HistoryList label="动作录制列表" latestKey={action.id+':'+action.samples[action.samples.length-1].id}><div className="sample-list">{action.samples.map((s,i)=>({s,i})).reverse().map(({s,i})=><div className="sample-row" key={s.id}><span className="sample-number">{(i+1).toString().padStart(2,'0')}</span><div><strong>{t("第")}{i+1}{t("次录制")}{s.testRound&&' · '+t("第 {0} 轮",s.testRound)}{s.testValue!==undefined&&' · '+t('目标 {0}',s.testValue)}{s.negative?t(" · 负例"):''}</strong><small>{(s.duration/1000).toFixed(2)}{t("秒 ·")}{s.frames.length}{t("个采样点")}{isPose&&s.split!=='test'&&!poseQuality(s).valid?t(" · 姿态不够稳定"):''}</small>{Object.hasOwn(trainingIssues,s.id)&&<details className="training-issue"><summary>{t('训练内检查')} · {t(OUTCOMES[trainingIssues[s.id].outcome])}</summary>
+ <p>{t(tips[trainingIssues[s.id].outcome]!)}</p><button className="secondary small" onClick={()=>setTestReplay(s)}>{t('回放这条录制')}</button><ConfusionReview project={project} trial={trainingIssues[s.id]} group={Object.values(trainingIssues)}/></details>}</div><select className="sample-split" aria-label={t("第 {0} 次录制用途", i+1)} value={s.split??'train'} disabled={inProgress||running||isContinuous} onChange={e=>changeSplit(s.id,e.target.value as 'train'|'test')}><option value="train">{t("训练")}</option><option value="test">{t("独立测试")}</option></select><div className="sample-wave" aria-hidden="true">{Array.from({length:25},(_,k)=><i key={k} style={{height:8+Math.min(24,Math.abs((s.frames[Math.min(s.frames.length-1,Math.floor(k*s.frames.length/25))]?.shape[3]??0))*15)}}/>)}</div><button className="icon-button" aria-label={t("回放示例 {0}", i+1)} disabled={inProgress||running} onClick={()=>setReplay(s)}><Play size={15}/></button><button className="icon-button" disabled={inProgress||running} aria-label={t("删除示例 {0}", i+1)} onClick={()=>requestDelete({kind:'sample',name:t("第 {0} 次录制", i+1),id:s.id,actionId:action.id})}><Trash2 size={15}/></button></div>)}</div></HistoryList>}</div>:tab==='run'?isContinuous?null:<div className="run-area">{isContinuous?<div className="continuous-readout" role="status"><strong>{t('实时数值')}</strong><output>{continuousValue===null?'—':continuousValue.toFixed(3)}</output><meter min="0" max="1" value={continuousValue??0}/><p>{t('范围 0–1；追踪丢失或超出示例范围时暂停输出。')}</p></div>:<div className="match-list">{project.actions.map(a=><div className="match-row" key={a.id}><div><strong>{a.name}</strong><span>{a.trained?(scoreFor(scores,a.id)*100).toFixed(2)+' / 100':t("待训练")}</span></div><div className="meter"><i style={{width:scoreFor(scores,a.id)*100+'%'}}/><span style={{left:a.threshold*100+'%'}}/></div></div>)}<small>{t("匹配程度用于比较动作相似性，不代表正确概率。")}</small></div>}<div className="event-log" hidden={isContinuous}><strong>{t("最近触发")}</strong>{!logs.length?<p>{t("完整动作匹配成功后，会在这里留下记录。")}</p>:<HistoryList label="触发记录列表" latestKey={logs.length+':'+logs[0].time}>{logs.map((l,i)=><p key={i}><span>{l.time}</span>{l.name}<small>{l.result?messageT(l.result):(l.manual?t("手动测试"):t("动作匹配"))}</small></p>)}</HistoryList>}</div></div>:<><section className="round-controls" aria-label={t('跨场次测试')}>
  <h3>{t('跨场次测试')}</h3><p>{t(isContinuous?'换个距离或站位。依次选择目标值 0、0.5、1，在每个位置保持姿态，分别录一条。半程姿态也可以直接测试。':'训练完成后，换个距离或站位。选择动作，每条录制只做一次；录日常动作时勾选“本次不应触发任何动作”。')}</p>
  <div><button className="secondary small" disabled={!ready||inProgress||running||(rounds[0]??0)>=1000000} onClick={()=>chooseRound((rounds[0]??0)+1)}>{t('开始新一轮测试')}</button>
  {rounds.length>0&&<label>{t('测试范围')} <select disabled={inProgress||running} value={testRound??0} onChange={e=>{chooseRound(Number(e.target.value)||undefined);if(isContinuous)setCaptureSplit('test');}}><option value={0}>{t('全部独立测试')}</option>{rounds.map(n=><option key={n} value={n}>{t('第 {0} 轮',n)}</option>)}</select></label>}</div>
@@ -859,7 +882,7 @@ function App() {
     {leaveWarning&&<LeaveProjectDialog onCancel={()=>setLeaveWarning(false)} onDiscard={finishLeaving}/>}
 
 
-    {deletion&&<ConfirmDelete title={deletion.bulk?t('删除{0}的全部 {1} 个项目？',t(deletion.name),deletion.bulk.ids.length):t("删除{0}？", deletion.kind==='project'?t("项目"):deletion.kind==='action'?t("动作"):t("录制"))} description={deletion.bulk?t('只删除此分类在本浏览器中保存的项目及示范，已导出的文件不受影响。'):`“${deletion.name}”${deletion.kind==='project'?t("及其本地动作和示例将被移除。已导出的项目文件不受影响。"):deletion.kind==='action'?t("及其全部录制将被移除，其他动作会保留。"):t("将被移除，该动作需要重新训练。")}`} busy={deleting} onCancel={()=>setDeletion(null)} onConfirm={()=>void confirmDelete()}/>}
+    {deletion&&<ConfirmDelete title={deletion.kind==='category'?t('删除{0}的全部 {1} 个项目？',t(deletion.name),deletion.ids.length):t("删除{0}？", deletion.kind==='project'?t("项目"):deletion.kind==='action'?t("动作"):t("录制"))} description={deletion.kind==='category'?t('只删除此分类在本浏览器中保存的项目及示范，已导出的文件不受影响。'):`“${deletion.name}”${deletion.kind==='project'?t("及其本地动作和示例将被移除。已导出的项目文件不受影响。"):deletion.kind==='action'?t("及其全部录制将被移除，其他动作会保留。"):t("将被移除，该动作需要重新训练。")}`} busy={deleting} onCancel={()=>setDeletion(null)} onConfirm={()=>void confirmDelete()}/>}
   </div>;
 }
 createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>);

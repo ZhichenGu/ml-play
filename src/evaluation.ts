@@ -32,13 +32,13 @@ export function evaluateProject(project:Project,onProgress?:(done:number,total:n
   const valid=trials.filter(t=>!['leakage','duplicate','invalid'].includes(t.outcome));
   const positives=valid.filter(t=>t.expectedId!==null),negatives=valid.filter(t=>t.expectedId===null);
   const matrix=new Map<string,{expected:string;predicted:string;count:number}>();
-  for(const t of valid){const expected=t.expectedId?names.get(t.expectedId)??t.expectedId:'不应触发',predicted=t.events[0]?.name??'无触发';const key=JSON.stringify([expected,predicted]);const entry=matrix.get(key)??{expected,predicted,count:0};entry.count++;matrix.set(key,entry);}
+  for(const t of valid){const expected=t.expectedId!==null?names.get(t.expectedId)??t.expectedId:'不应触发',predicted=t.events[0]?.name??'无触发';const key=JSON.stringify([expected,predicted]);const entry=matrix.get(key)??{expected,predicted,count:0};entry.count++;matrix.set(key,entry);}
   return {testRound,version:PREVIEW_VERSION,settings:{lab:project.lab,feature:project.feature,poseHoldSeconds:learningMode(project)==='pose'?(project.poseHoldSeconds??.35):null,thresholds:project.actions.map(a=>({id:a.id,name:a.name,threshold:a.threshold,trained:a.trained}))},projectName:project.name,mode:learningMode(project),createdAt:new Date().toISOString(),total:samples.length,evaluated:valid.length,skipped:trials.length-valid.length,positiveCount:positives.length,positiveCorrect:positives.filter(t=>t.outcome==='correct').length,negativeCount:negatives.length,negativeCorrect:negatives.filter(t=>t.outcome==='rejected').length,misses:valid.filter(t=>t.outcome==='miss').length,confused:valid.filter(t=>t.outcome==='confused').length,extra:valid.filter(t=>t.outcome==='extra').length,falseTriggers:negatives.reduce((n,t)=>n+t.events.length,0),negativeMinutes:negatives.reduce((n,t)=>n+t.durationMs,0)/60000,perAction:project.actions.map(a=>({id:a.id,name:a.name,tested:positives.filter(t=>t.expectedId===a.id).length,correct:positives.filter(t=>t.expectedId===a.id&&t.outcome==='correct').length,missed:positives.filter(t=>t.expectedId===a.id&&t.outcome==='miss').length,repeated:positives.filter(t=>t.expectedId===a.id).reduce((count,trial)=>count+Math.max(0,trial.events.filter(e=>e.id===a.id).length-1),0)})),confusion:[...matrix.values()],trials};
 }
 
 export function scoreRecording(project:Project,model:Recognizer,sample:Sample,trial:TrialResult,names:Map<string,string>){
   const recognizer=new Recognizer(project,model),start=sample.frames[0].t;
-      for(const f of sample.frames){const result=recognizer.step(f,f.t);if(result.eventId)trial.events.push({id:result.eventId,name:names.get(result.eventId)??result.eventId,atMs:f.t-start});}
+      for(const f of sample.frames){const result=recognizer.step(f,f.t);if(result.eventId!==null)trial.events.push({id:result.eventId,name:names.get(result.eventId)??result.eventId,atMs:f.t-start});}
       if(sample.negative)trial.outcome=trial.events.length?'falsePositive':'rejected';
       else if(!trial.events.length)trial.outcome='miss';
       else if(trial.events.some(e=>e.id!==trial.actionId))trial.outcome='confused';

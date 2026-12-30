@@ -8,3 +8,14 @@ test('volume remap calibrates endpoints, clamps and supports inverted outputs',a
 test('cropped reference WAV is 16 kHz, at most 10 seconds and survives project serialization',async()=>{const {cropWav,audioBase64,validReference}=await import('./audio');const clip={rate:48000,samples:new Float32Array(48000*12).fill(.5)};const bytes=cropWav(clip,1,11);assert.equal(bytes.length,320044);const reference={audio:audioBase64(bytes),duration:10};assert.equal(validReference(reference),true);const p=cleanAudioProject({...newAudioProject('Cup sound','event'),target:'敲杯子',reference,key:'not saved'});assert.deepEqual(p.reference,reference);assert.equal('key'in p,false);assert.throws(()=>cropWav(clip,0,11));assert.throws(()=>cropWav(clip,2,1));assert.throws(()=>cleanAudioProject({...p,reference:{...reference,duration:8}}));assert.throws(()=>cleanAudioProject({...p,task:'keyword'}));});
 
 test('iFLYTEK selection persists without any of its three credentials',()=>{const p=cleanAudioProject({...newAudioProject('Speech','keyword'),provider:'xfyun',language:'en_us',appId:'PRIVATEAPP',apiKey:'PRIVATEKEY',apiSecret:'PRIVATESECRET'});assert.equal(p.provider,'xfyun');assert.equal(p.language,'en_us');assert.ok(!JSON.stringify(p).includes('PRIVATE'));assert.throws(()=>cleanAudioProject({...p,task:'event'}));});
+test('volume endpoints survive large inverted ranges without floating point overshoot',async()=>{
+ const {remapVolume}=await import('./audio');
+ for(const outputLow of [-100000,100000]){
+   const map={inputLow:.05,inputHigh:.95,outputLow,outputHigh:.2};
+   assert.equal(remapVolume(0,map),outputLow);
+   assert.equal(remapVolume(.95,map),.2);
+   assert.equal(remapVolume(1,map),.2);
+   const near=remapVolume(.95-Number.EPSILON,map)!;
+   assert.ok(near>=Math.min(outputLow,.2)&&near<=Math.max(outputLow,.2));
+ }
+});

@@ -1,7 +1,7 @@
 import {cleanCoordinateConfig,type CoordinateConfig} from './coordinates';
 import {cleanOscTarget,type OscTarget} from './osc';
 import {validRelation,type RelationConfig} from './relation';
-import {validRegion,validLandmark,type RegionConfig} from './region';
+import {usablePoint,validRegion,validLandmark,type RegionConfig} from './region';
 import { validateBroker, validateMqttMessage, type BrokerConfig, type MqttMessage } from './mqtt-output';
 import { BAUD_RATES, type SerialMessage } from './serial';
 export type Mode = 'hand' | 'face' | 'pose';
@@ -21,17 +21,22 @@ export function appendSample(action: Action, sample: Sample): Action {
   return {...action,samples:[...action.samples,sample],trained:sample.split==='test'?action.trained:false};
 }
 
-const dist = (a: number[], b: number[]) => Math.sqrt(a.reduce((s, v, i) => s + (v - b[i]) ** 2, 0) / a.length);
+export function vectorDistance(a:number[],b:number[]):number {
+  if(!a.length||a.length!==b.length)return Infinity;
+  let sum=0;
+  for(let i=0;i<a.length;i++)sum+=(a[i]-b[i])**2;
+  return Number.isFinite(sum)?Math.sqrt(sum/a.length):Infinity;
+}
 const pointDist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 export function extract(mode: Mode, points: Point[], blend: number[] = [], t = 0): Frame | null {
-  if (points.length < (mode === 'hand' ? 21 : mode === 'pose' ? 33 : 300)) return null;
-  if (points.some(p => !Number.isFinite(p.x) || !Number.isFinite(p.y))) return null;
+  if (points.length < (mode === 'hand' ? 21 : mode === 'pose' ? 33 : 363)) return null;
+  if (points.some(p => !p || !Number.isFinite(p.x) || !Number.isFinite(p.y))) return null;
   let origin: Point, scale: number, selected: Point[];
   if (mode === 'hand') {
     origin = points[0]; scale = pointDist(points[0], points[9]); selected = points;
   } else if (mode === 'pose') {
     const ids = [11,12,13,14,15,16,23,24,25,26,27,28];
-    if (ids.some(i => (points[i].visibility ?? 1) < 0.45)) return null;
+    if (ids.some(i => !usablePoint(mode,points[i]))) return null;
     origin = {x: (points[23].x + points[24].x) / 2, y: (points[23].y + points[24].y) / 2};
     scale = pointDist(origin, {x: (points[11].x + points[12].x) / 2, y: (points[11].y + points[12].y) / 2});
     selected = ids.map(i => points[i]);
@@ -39,7 +44,7 @@ export function extract(mode: Mode, points: Point[], blend: number[] = [], t = 0
     origin = points[1]; scale = pointDist(points[33], points[263]);
     selected = [1,4,33,133,263,362,61,291,13,14,152,10].map(i => points[i]);
   }
-  if (scale < .015) return null;
+  if (!Number.isFinite(scale) || scale < .015) return null;
   const geometry = selected.flatMap(p => [(p.x - origin.x) / scale, (p.y - origin.y) / scale]);
   // Facial geometry retains head direction; blendshape coefficients add expression information.
   const shape = mode === 'face' && blend.length ? [...geometry, ...blend.map(v => v * 1.5)] : geometry;
@@ -74,22 +79,39 @@ export function sequence(frames: Frame[], feature: FeatureMode, count = 60): num
   });
 }
 export function energy(seq: number[][]): number {
-  return seq.length ? seq.reduce((sum, f) => sum + dist(f, seq[0]), 0) / seq.length : 0;
+  return seq.length ? seq.reduce((sum, f) => sum + vectorDistance(f, seq[0]), 0) / seq.length : 0;
 }
 
-export function dtw(a: number[][], b: number[][]): number {
-  if (!a.length || a.length !== b.length || a[0].length !== b[0].length) return Infinity;
-  const n = a.length, costs = Array.from({length:n+1}, () => new Float64Array(n+1).fill(Infinity));
-  const lengths = Array.from({length:n+1}, () => new Uint16Array(n+1)); costs[0][0] = 0;
-  const band = Math.ceil(n * .22);
-  for (let i=1; i<=n; i++) for (let j=Math.max(1,i-band); j<=Math.min(n,i+band); j++) {
-    const local = dist(a[i-1], b[j-1]);
-    let best = costs[i-1][j-1] + local, len = lengths[i-1][j-1]+1;
-    if (i>=2 && costs[i-2][j-1] + local + dist(a[i-2],b[j-1]) < best) {best=costs[i-2][j-1]+local+dist(a[i-2],b[j-1]); len=lengths[i-2][j-1]+2;}
-    if (j>=2 && costs[i-1][j-2] + local + dist(a[i-1],b[j-2]) < best) {best=costs[i-1][j-2]+local+dist(a[i-1],b[j-2]); len=lengths[i-1][j-2]+2;}
-    costs[i][j]=best; lengths[i][j]=len;
+export function dtw(a:number[][],b:number[][]):number {
+  const n=a.length,dim=a[0]?.length;
+  if(!dim || n!==b.length || a.some(v=>v.length!==dim) || b.some(v=>v.length!==dim))return Infinity;
+  // Each cell reads only rows i-1 and i-2. Keep the original addition order
+  // and strict comparisons: equal costs may have different path lengths.
+  const rows=Array.from({length:3},()=>({cost:new Float64Array(n+1).fill(Infinity),length:new Uint16Array(n+1)}));
+  rows[0].cost[0]=0;
+  const band=Math.ceil(n*.22),above=new Float64Array(n+1);
+  for(let i=1;i<=n;i++){
+    const row=rows[i%3],prev=rows[(i+2)%3],older=rows[(i+1)%3];
+    row.cost.fill(Infinity);
+    let left=Infinity;
+    for(let j=Math.max(1,i-band);j<=Math.min(n,i+band);j++){
+      const local=vectorDistance(a[i-1],b[j-1]);
+      let best=prev.cost[j-1]+local,len=prev.length[j-1]+1;
+      // At the band edge the corresponding predecessor is unreachable.
+      if(i>=2){
+        const up=older.cost[j-1]+local+above[j];
+        if(up<best){best=up;len=older.length[j-1]+2;}
+      }
+      if(j>=2){
+        const across=prev.cost[j-2]+local+left;
+        if(across<best){best=across;len=prev.length[j-2]+2;}
+      }
+      row.cost[j]=best;row.length[j]=len;
+      above[j]=left=local;
+    }
   }
-  return costs[n][n] / (lengths[n][n] || 1);
+  const final=rows[n%3];
+  return final.cost[n]/(final.length[n]||1);
 }
 
 export function buildTemplates(actions: Action[], feature: FeatureMode): Template[] {
@@ -100,30 +122,53 @@ export function buildTemplates(actions: Action[], feature: FeatureMode): Templat
   }).filter(t => {if(!t.sequence.length||t.energy<.025)return false;const key=JSON.stringify([t.actionId,t.negative,t.duration,t.sequence]);if(seen.has(key))return false;seen.add(key);return true;}));
 }
 
-export function match(buffer: Frame[], templates: Template[], feature: FeatureMode): Record<string, number> {
-  const scores: Record<string, number> = {};
-  if (buffer.length < 10) return scores;
-  const end = buffer.at(-1)!.t;
-  for (const template of templates) {
-    if (template.negative) continue;
-    let best = 0;
-    for (const ratio of [.7,.85,1,1.2,1.5]) {
-      const duration = template.duration * ratio, start = end-duration;
-      if (buffer[0].t > start + 90) continue;
-      const frames = buffer.filter(f => f.t >= start);
-      if (frames.length < 10 || frames.at(-1)!.t-frames[0].t < duration*.88) continue;
-      if (frames.some((f,i) => i>0 && f.t-frames[i-1].t > 220)) continue;
-      const seq = sequence(frames, feature), e = energy(seq);
-      if (e < Math.max(.025,template.energy*.4) || e > template.energy*2.5) continue;
-      if (dist(seq[0],template.sequence[0]) > .5 || dist(seq.at(-1)!,template.sequence.at(-1)!) > .5) continue;
-      const d = dtw(seq, template.sequence);
-      const negative = templates.filter(t => t.negative && t.actionId === template.actionId);
-      if (negative.some(t => dtw(seq,t.sequence) < d + .025)) continue;
-      best = Math.max(best, Math.exp(-d*3));
+export function match(buffer:Frame[],templates:Template[],feature:FeatureMode,ensemble=false):Record<string,number>{
+  if(buffer.length<10&&!ensemble)return {};
+  const end=buffer.at(-1)?.t??0;
+  // Group work by requested duration. Only one resampled window lives at a
+  // time, even when many recordings have different lengths.
+  const positives=templates.filter(t=>!t.negative),negatives=templates.filter(t=>t.negative);
+  const groups=new Map<number,Template[]>(),best=new Map<Template,number>();
+  for(const template of positives){
+    for(const ratio of [.7,.85,1,1.2,1.5]){
+      const duration=template.duration*ratio,group=groups.get(duration);
+      if(group)group.push(template);else groups.set(duration,[template]);
     }
-    scores[template.actionId] = Math.max(scores[template.actionId] ?? 0, best);
   }
-  return scores;
+  for(const [duration,group] of groups){
+    const start=end-duration;
+    if(buffer.length<10||buffer[0].t>start+90)continue;
+    const frames=buffer.filter(f=>f.t>=start);
+    if(frames.length<10||end-frames[0].t<duration*.88||frames.some((f,i)=>i>0&&f.t-frames[i-1].t>220))continue;
+    const seq=sequence(frames,feature),e=energy(seq),distances=new Map<Template,number>();
+    for(const template of group){
+      if(e<Math.max(.025,template.energy*.4)||e>template.energy*2.5)continue;
+      if(vectorDistance(seq[0],template.sequence[0])>.5||vectorDistance(seq.at(-1)!,template.sequence.at(-1)!)>.5)continue;
+      const d=dtw(seq,template.sequence);
+      if(negatives.some(n=>{
+        if(n.actionId!==template.actionId)return false;
+        if(!distances.has(n))distances.set(n,dtw(seq,n.sequence));
+        return distances.get(n)!<d+.025;
+      }))continue;
+      best.set(template,Math.max(best.get(template)??0,Math.exp(-d*3)));
+    }
+  }
+  const byAction=new Map<string,number[]>();
+  for(const {actionId} of positives)byAction.set(actionId,[]);
+  for(const t of positives)byAction.get(t.actionId)!.push(best.get(t)??0);
+  return Object.fromEntries([...byAction].map(([id,scores])=>{
+    if(!ensemble||scores.length===1)return [id,Math.max(...scores)];
+    scores.sort((a,b)=>b-a);
+    return [id,(scores[0]+scores[1])/2];
+  }));
+}
+
+// Imported IDs can be names such as "constructor" or "__proto__".
+export function scoreFor(scores:Record<string,number>,id:string){
+  return Object.hasOwn(scores,id)?scores[id]:0;
+}
+export function rankActions(scores:Record<string,number>,actions:Action[]){
+  return actions.filter(a=>a.trained).map(a=>({id:a.id,score:scoreFor(scores,a.id),threshold:a.threshold})).sort((a,b)=>b.score-a.score);
 }
 
 export class TriggerGate {
@@ -133,7 +178,8 @@ export class TriggerGate {
   reset() { this.locked=false; this.lowSince=null; this.lastFire=-Infinity; }
   pause() { this.lowSince=null; }
   update(scores: Record<string,number>, actions: Action[], now: number): string | null {
-    const ranked = actions.filter(a=>a.trained).map(a=>({id:a.id,score:scores[a.id]??0,threshold:a.threshold})).sort((a,b)=>b.score-a.score);
+    if(!Number.isFinite(now)){this.pause();return null;}
+    const ranked = rankActions(scores,actions);
     const best = ranked[0];
     if (this.locked) {
       if (!best || best.score < Math.max(.25,best.threshold-.2)) {

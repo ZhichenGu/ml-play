@@ -86,7 +86,7 @@ React 18.3 + TS/Vite、Lucide、普通 CSS；MediaPipe Tasks Vision 0.10.35。Wo
 | `server/access.mjs`、`users.mjs` | 认证与账号校验 |
 | `server/object-api.mjs`、`audio-api.mjs`、`xfyun.mjs` | 上游代理、校验、取消与限流 |
 | `vite.config.ts`、`server/start.mjs` | 开发中间件、正式HTTP入口 |
-| `public/models/*.task`、`public/wasm/` | 模型与WASM资源；主线程/Worker均按base加载 |
+| `public/models/*.task`、`vite.config.ts`、`src/camera-assets.ts` | 模型保留在本地。开发与构建从锁定的 `@mediapipe/tasks-vision` 提供 `/wasm/` 下的三组 JS 和 WASM。更新依赖时核对六个文件、模型启动与缓存版本。 |
 | `public/tutorials/`、`public/examples/`、`src/Learn.tsx`、`learn-content.ts` | Arduino/ESP32-S3 与五种创作软件接收案例、连接教程 |
 
 ## 启动与部署

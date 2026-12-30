@@ -1,12 +1,49 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTemplates, dtw, match, sequence, TriggerGate, validateProject, type Action, type Frame, type Project } from './core';
+import { buildTemplates, dtw, extract, match, sequence, TriggerGate, validateProject, type Action, type Frame, type Project } from './core';
 
 const action:Action={id:'a',name:'动作 A',effect:'indicator',color:'#bdf1c9',samples:[],trained:true,threshold:.8};
 function motion(duration=3000, offset=0, scale=1, reverse=false):Frame[]{
   return Array.from({length:61},(_,i)=>{const t=i/60,u=reverse?1-t:t;return {t:t*duration,points:[],shape:[Math.sin(u*Math.PI),u],root:[offset+scale*(u*.2),offset+scale*(Math.sin(u*Math.PI)*.1)],scale:.1*scale};});
 }
 const sample=(frames:Frame[],negative=false)=>({id:'s',frames,duration:frames.at(-1)!.t,negative});
+test('missing face anchors and inconsistent vector sizes never produce a match',()=>{
+  const points=Array.from({length:363},(_,i)=>({x:i/500,y:.2}));
+  for(const size of [300,362])assert.equal(extract('face',points.slice(0,size)),null);
+  assert.ok(extract('face',points));
+  assert.equal(dtw([[1],[2]],[[1],[]]),Infinity);
+  assert.equal(dtw([[]],[[]]),Infinity);
+});
+test('an imported action ID is a key even when it names an Object property',()=>{
+  for(const id of ['constructor','__proto__','toString']){
+    const a={...action,id,samples:[sample(motion())]};
+    const scores=match(motion(),buildTemplates([a],'both'),'both');
+    assert.equal(scores[id],1);
+    assert.equal(new TriggerGate().update(scores,[a],0),id);
+    assert.equal(new TriggerGate().update({a:1},[a,action],0),'a');
+  }
+});
+test('DTW preserves the exact step order, band and tie breaks of the full matrix',()=>{
+  function reference(a:number[][],b:number[][]){
+    const n=a.length,band=Math.ceil(n*.22);
+    const grid=Array.from({length:n+1},()=>Array.from({length:n+1},()=>[Infinity,0]));
+    grid[0][0]=[0,0];
+    for(let i=1;i<=n;i++)for(let j=1;j<=n;j++){
+      if(Math.abs(i-j)>band)continue;
+      const delta=Math.abs(a[i-1][0]-b[j-1][0]);
+      const step=(r:number,c:number,d:number,len:number)=>[grid[r][c][0]+delta+d,grid[r][c][1]+len];
+      const options=[step(i-1,j-1,0,1)];
+      if(i>1)options.push(step(i-2,j-1,Math.abs(a[i-2][0]-b[j-1][0]),2));
+      if(j>1)options.push(step(i-1,j-2,Math.abs(a[i-1][0]-b[j-2][0]),2));
+      grid[i][j]=options.reduce((best,v)=>v[0]<best[0]?v:best);
+    }
+    return grid[n][n][0]/grid[n][n][1];
+  }
+  for(const n of [1,2,3,4,5,6,9,13,30,60]) {
+    const vectors=Array.from({length:Math.min(2**n,16)},(_,bits)=>Array.from({length:n},(_,i)=>[(bits>>(i%4))&1]));
+    for(const a of vectors)for(const b of vectors)assert.equal(dtw(a,b),reference(a,b));
+  }
+});
 test('relative features preserve translation and uniform scale invariance',()=>{
   const a=sequence(motion(),'both'),b=sequence(motion(3000,.3,.65),'both');
   assert.ok(dtw(a,b)<1e-10);

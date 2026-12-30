@@ -1,10 +1,9 @@
-/** Experimental pipeline; no change to the legacy core matcher. */
+import {usablePoint} from './region';
 import {recommendedPoints,frameBlend} from './focus';
-import {buildTemplates,match,type Frame,type Project,type Sample,type Template,type FeatureMode} from './core';
+import {buildTemplates,match,vectorDistance as rms,type Frame,type Project,type Sample,type Template,type FeatureMode} from './core';
 export type LabOptions={features:boolean;trim:boolean;ensemble:boolean};
 export const LAB_DEFAULTS:LabOptions={features:true,trim:true,ensemble:true};
 export const labEnabled=(p:Project)=>(p.learning??'dynamic')==='dynamic'&&!!p.lab;
-const rms=(a:number[],b:number[])=>a.length===b.length&&a.length?Math.sqrt(a.reduce((sum,v,i)=>sum+(v-b[i])**2,0)/a.length):Infinity;
 /** Palm-axis coordinates preserve joint structure while removing in-plane rotation.
  * Finger bend cosines and fingertip separation supply explicit pinch/curl cues.
  * The original trajectory is deliberately retained in camera coordinates. */
@@ -40,7 +39,7 @@ export function trackedFeatures(frame:Frame,project:Pick<Project,'mode'|'focus'>
  if(project.mode==='hand')return handFeatures(frame,project.focus);
  const mode=project.mode,p=frame.points,ids=project.focus??recommendedPoints(mode),aspect=frame.aspectRatio??1;
  const anchors=mode==='face'?[1,33,263]:[11,12,23,24];
- if(!ids.length||!Number.isFinite(aspect)||aspect<=0||[...ids,...anchors].some(i=>!p[i]||!Number.isFinite(p[i].x)||!Number.isFinite(p[i].y)||(mode==='pose'&&(p[i].visibility??1)<.45)))return null;
+ if(!ids.length||!Number.isFinite(aspect)||aspect<=0||[...ids,...anchors].some(i=>!usablePoint(mode,p[i])))return null;
  const origin=mode==='face'?p[1]:{x:(p[23].x+p[24].x)/2,y:(p[23].y+p[24].y)/2};
  const start=mode==='face'?p[33]:origin,end=mode==='face'?p[263]:{x:(p[11].x+p[12].x)/2,y:(p[11].y+p[12].y)/2};
  const scale=Math.hypot((end.x-start.x)*aspect,end.y-start.y);if(scale<.015)return null;
@@ -94,9 +93,5 @@ export function buildLabTemplates(project:Project):Template[]{
 export function labMatch(buffer:Frame[],templates:Template[],project:Project):Record<string,number>{
  let frames=labFrames(buffer,project);if(!frames.length)return {};
  if(project.lab?.trim){const clip=motionClip(frames,project.feature,true);if(!clip||frames.at(-1)!.t-clip.end>450)return {};frames=clip.frames;}
- if(!project.lab?.ensemble)return match(frames,templates,project.feature);
- const positives=templates.filter(t=>!t.negative),negatives=templates.filter(t=>t.negative),byAction=new Map<string,number[]>();
- for(const template of positives){const score=match(frames,[template,...negatives.filter(n=>n.actionId===template.actionId)],project.feature)[template.actionId]??0;byAction.set(template.actionId,[...(byAction.get(template.actionId)??[]),score]);}
- // Two supporting examples resist a single accidental high match. One-example projects still work.
- return Object.fromEntries([...byAction].map(([id,scores])=>{scores.sort((a,b)=>b-a);const near=scores.slice(0,Math.min(2,scores.length));return [id,near.reduce((s,v)=>s+v,0)/near.length];}));
+ return match(frames,templates,project.feature,project.lab?.ensemble);
 }

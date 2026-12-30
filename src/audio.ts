@@ -1,4 +1,4 @@
-import {checkStoredProject,projectName,upsertProject} from './catalog';
+import {checkStoredProject,projectName,upsertProject,withoutProjects} from './catalog';
 import {cleanOscTarget,type OscTarget} from './osc';
 import {validateBroker,validateMqttMessage,type BrokerConfig,type MqttMessage} from './mqtt-output';import {BAUD_RATES,type SerialMessage} from './serial';
 export type AudioTask='keyword'|'event'|'volume';
@@ -17,14 +17,20 @@ export function renameAudioProject(id:string,name:string){
   if(!current)throw new Error('项目不存在。');
   return saveAudioProject({...current,name:projectName(name)},current);
 }
-export function deleteAudioProject(id:string){localStorage.setItem(KEY,JSON.stringify(listAudioProjects().filter(p=>p.id!==id)));}
+export function deleteAudioProject(id:string|readonly string[]){localStorage.setItem(KEY,JSON.stringify(withoutProjects(listAudioProjects(),id)));}
 export function rms(samples:Float32Array){return Math.sqrt(samples.reduce((n,v)=>n+v*v,0)/Math.max(1,samples.length));}
 export function wavBytes(chunks:Float32Array[],sampleRate:number){const length=chunks.reduce((n,a)=>n+a.length,0),b=new ArrayBuffer(44+length*2),v=new DataView(b);const str=(n:number,s:string)=>{for(let i=0;i<s.length;i++)v.setUint8(n+i,s.charCodeAt(i));};str(0,'RIFF');v.setUint32(4,36+length*2,true);str(8,'WAVE');str(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sampleRate,true);v.setUint32(28,sampleRate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,length*2,true);let i=44;for(const a of chunks)for(const f of a){const x=Math.max(-1,Math.min(1,f));v.setInt16(i,x<0?x*32768:x*32767,true);i+=2;}return new Uint8Array(b);}
 export const audioTitle=(task:AudioTask)=>task==='keyword'?'语音关键词':task==='event'?'声音事件':'音量控制';
 export type VolumeMap={inputLow:number;inputHigh:number;outputLow:number;outputHigh:number};
 export const DEFAULT_VOLUME_MAP:VolumeMap={inputLow:0,inputHigh:1,outputLow:0,outputHigh:1};
 export function validVolumeMap(m:VolumeMap){return !!m&&Object.values(m).every(Number.isFinite)&&m.inputLow>=0&&m.inputHigh<=1&&m.inputHigh-m.inputLow>=.001&&Math.abs(m.outputLow)<=100000&&Math.abs(m.outputHigh)<=100000;}
-export function remapVolume(raw:number,m:VolumeMap=DEFAULT_VOLUME_MAP){if(!Number.isFinite(raw)||!validVolumeMap(m))return null;const u=Math.max(0,Math.min(1,(raw-m.inputLow)/(m.inputHigh-m.inputLow)));return m.outputLow+u*(m.outputHigh-m.outputLow);}
+export function remapVolume(raw:number,m:VolumeMap=DEFAULT_VOLUME_MAP){
+ if(!Number.isFinite(raw)||!validVolumeMap(m))return null;
+ if(raw<=m.inputLow)return m.outputLow;
+ if(raw>=m.inputHigh)return m.outputHigh;
+ const u=(raw-m.inputLow)/(m.inputHigh-m.inputLow),a=m.outputLow,b=m.outputHigh;
+ return Math.max(Math.min(a,b),Math.min(Math.max(a,b),a+u*(b-a)));
+}
 export type AudioClip={samples:Float32Array;rate:number};
 export function cropWav(clip:AudioClip,start:number,end:number){if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end-start<.1||end-start>10.00001||end>clip.samples.length/clip.rate+.00001)throw new Error('裁切范围需为 0.1–10 秒。');const from=Math.floor(start*clip.rate),to=Math.min(clip.samples.length,Math.floor(end*clip.rate)),length=Math.floor((to-from)*16000/clip.rate),samples=new Float32Array(length);for(let i=0;i<length;i++){const a=from+i*clip.rate/16000,b=Math.min(to,from+(i+1)*clip.rate/16000);let n=0,w=0;for(let j=Math.floor(a);j<Math.ceil(b);j++){const weight=Math.min(b,j+1)-Math.max(a,j);if(weight>0){n+=clip.samples[j]*weight;w+=weight;}}samples[i]=n/(w||1);}return wavBytes([samples],16000);}
 export function audioBase64(bytes:Uint8Array){let text='';for(let i=0;i<bytes.length;i+=8192)text+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(text);}

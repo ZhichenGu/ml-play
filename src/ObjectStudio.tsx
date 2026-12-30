@@ -15,7 +15,7 @@ import {RequestBudget} from './request-budget';
 import {RenameProjectDialog} from './ProjectLibrary';
 import {t, messageT} from './i18n';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {ArrowLeft,Camera,Square,Download,Trash2,ExternalLink,ChevronDown,Pencil} from 'lucide-react';
+import {ArrowLeft,Square,Download,Trash2,ExternalLink,ChevronDown,Pencil} from 'lucide-react';
 import {SerialPanel,useSerialOutput} from './SerialPanel';
 import {MqttPanel,useMqttOutput} from './MqttPanel';
 import {DecimalInput} from './DecimalInput';

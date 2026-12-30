@@ -1,6 +1,13 @@
 import {Camera,Video} from 'lucide-react';
 import {messageT,t} from './i18n';
 
+export const cameraHints={
+  hand:'让一只手完整入镜，手指清晰可见。',
+  face:'正对镜头，让整张脸入镜，光线要充足。',
+  pose:'后退，让肩、髋、手腕和脚踝入镜。',
+  dual:'让双手完整入镜，手指清晰可见。',
+};
+
 export function CameraPlaceholder({loading=false,loadingModel=true,hint,status,error,onStart}:{loading?:boolean;loadingModel?:boolean;hint?:string;status?:string;error?:string;onStart:()=>void}) {
   return <div className="camera-placeholder camera-idle" aria-busy={loading}>
     <div className="camera-symbol"><Video size={34} strokeWidth={1.3}/></div>

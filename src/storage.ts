@@ -20,7 +20,7 @@ function transaction<T>(work:(store:IDBObjectStore,done:(v:T)=>void,fail:(error:
         const tx=db.transaction('projects','readwrite');
         tx.oncomplete=()=>resolve(value);
         tx.onerror=()=>reject(tx.error);
-        tx.onabort=()=>reject(tx.error);
+        tx.onabort=()=>reject(tx.error??new Error('项目列表读取失败。'));
         const fail=(error:unknown)=>{reject(error);tx.abort();};
         try{work(tx.objectStore('projects'),v=>{value=v;},fail);}
         catch(error){fail(error);}
@@ -31,16 +31,37 @@ function transaction<T>(work:(store:IDBObjectStore,done:(v:T)=>void,fail:(error:
   return task;
 }
 
-function catalog(store:IDBObjectStore,done:(items:Project[])=>void){
+// Check the fields read by the library before migrating or rendering a record.
+// Legacy current slots may have no ID. Named records must match their actual key.
+export function readableEntry(key:IDBValidKey,p:Project|null|undefined){
+  return !!p && (p.id===undefined ? key==='current' :
+    typeof p.id==='string' && !!p.id && (key==='current'||key==='tracking:'+p.id))
+    && typeof p.name==='string' && typeof p.updatedAt==='string'
+    && ['hand','face','pose'].includes(p.mode)
+    && (p.learning===undefined||['dynamic','pose','continuous','region','relation','coordinates'].includes(p.learning))
+    && Array.isArray(p.actions) && p.actions.every(a=>typeof a?.name==='string'&&typeof a.id==='string'&&Array.isArray(a.samples));
+}
+
+function catalog(store:IDBObjectStore,done:(items:Project[],current?:string)=>void){
+  // Issued together in one transaction, both requests enumerate the same key order.
+  const keys=store.getAllKeys();
   const req=store.getAll();
   req.onsuccess=()=>{
     const projects=new Map<string,Project>();
-    for(const raw of req.result as Project[]){
+    let current:string|undefined;
+    for(const [i,raw] of (req.result as Project[]).entries()){
+      if(!readableEntry(keys.result[i],raw)){store.transaction.abort();return;}
       const p=withProjectId(raw);
-      if(!raw.id){store.put(p,'current');store.put(p,'tracking:'+p.id);}
+      if(keys.result[i]==='current'){
+        current=p.id;
+        // Some older libraries have an ID but only the current slot. Copy it
+        // before a new project replaces current. Never overwrite the named copy.
+        if(!raw.id)store.put(p,'current');
+        if(!keys.result.includes('tracking:'+p.id))store.put(p,'tracking:'+p.id);
+      }
       projects.set(p.id,p);
     }
-    done([...projects.values()].sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)));
+    done([...projects.values()].sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)),current);
   };
 }
 export function listProjects():Promise<Project[]>{return transaction((store,done)=>catalog(store,done));}
@@ -49,9 +70,27 @@ export function listProjects():Promise<Project[]>{return transaction((store,done
 function readById(store:IDBObjectStore,id:string,done:(project:Project|undefined)=>void){
   const req=store.get('tracking:'+id);
   req.onsuccess=()=>{
-    if(req.result){done(req.result);return;}
+    if(req.result!==undefined){
+      if(!readableEntry('tracking:'+id,req.result)){store.transaction.abort();return;}
+      done(req.result);return;
+    }
     const current=store.get('current');
-    current.onsuccess=()=>done(current.result?.id===id?current.result:undefined);
+    current.onsuccess=()=>{
+      const previous=current.result;
+      if(previous===undefined){done(undefined);return;}
+      if(!readableEntry('current',previous)){store.transaction.abort();return;}
+      if(previous.id===id){done(previous);return;}
+      // A first save can arrive before a successful list/migration. Preserve the
+      // only copy, even if a different record caused the list transaction to abort.
+      const legacy=withProjectId(previous);
+      const key='tracking:'+legacy.id;
+      const named=store.getKey(key);
+      named.onsuccess=()=>{
+        if(named.result===undefined)store.put(legacy,key);
+        if(!previous.id)store.put(legacy,'current');
+        done(undefined);
+      };
+    };
   };
 }
 
@@ -91,20 +130,16 @@ export function renameProject(id:string,name:string):Promise<Project>{
   });
 }
 
-export function deleteProject(id?:string):Promise<void>{
-  return transaction((store,done)=>catalog(store,items=>{
-    const current=store.get('current');
-    current.onsuccess=()=>{
-      const target=id??current.result?.id;
-      if(target){
-        store.delete('tracking:'+target);
-        if(current.result?.id===target){
-          const next=items.find(p=>p.id!==target);
-          if(next)store.put(next,'current');else store.delete('current');
-        }
-      }
-      done();
-    };
+export function deleteProject(id?:string|readonly string[]):Promise<void>{
+  return transaction((store,done)=>catalog(store,(items,current)=>{
+    const targets=new Set(typeof id==='string'?[id]:id??[current]);
+    for(const target of targets)if(target)store.delete('tracking:'+target);
+    // Another window may have added a project while the dialog was open.
+    if(current&&targets.has(current)){
+      const next=items.find(p=>!targets.has(p.id));
+      if(next)store.put(next,'current');else store.delete('current');
+    }
+    done();
   }));
 }
 export async function loadProject():Promise<Project|undefined>{const projects=await listProjects();return projects[0];}

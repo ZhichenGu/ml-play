@@ -7,6 +7,13 @@ export function take(id:string,value:number,noise=.005,split:'train'|'test'='tra
 export const A:Action={id:'a',name:'姿态 A',effect:'indicator',color:'#dddddd',threshold:.8,trained:true,samples:[take('train-a',0)]};
 export const B:Action={...A,id:'b',name:'姿态 B',samples:[take('train-b',1)]};
 export const poseProject:Project={schemaVersion:1,name:'姿态合成测试',mode:'hand',feature:'shape',learning:'pose',poseHoldSeconds:.35,actions:[A,B],updatedAt:''};
+test('pose scores never read or write inherited properties',()=>{
+  for(const id of ['constructor','__proto__','toString']){
+    const a={...A,id};
+    assert.equal(winningAction(poseScores(held(0),buildPosePrototypes([a])),[a]),id);
+    assert.equal(winningAction({b:1},[a,B]),'b');
+  }
+});
 test('stationary poses train successfully without the dynamic motion-energy requirement',()=>{
   assert.equal(poseQuality(A.samples[0]).valid,true);
   assert.equal(buildPosePrototypes([A]).length,1);
@@ -37,6 +44,21 @@ test('pose gate confirms a stable hold once, permits a different stable category
 });
 test('a tracking gap cannot stand in for an observed stable hold',()=>{
   const gate=new PoseGate(350);assert.equal(gate.update({a:1},[A],0),null);assert.equal(gate.update({a:1},[A],1000),null);assert.equal(gate.update({a:1},[A],1100),null);
+});
+test('a silent hand detector cannot finish an unconfirmed release',()=>{
+  for(const handTracking of ['single',undefined] as const){
+    for(const missing of ['silent','lost','observed']){
+      const reader=new Recognizer({...poseProject,handTracking,poseHoldSeconds:.3,actions:[A]});
+      const events:number[]=[];
+      for(let t=0;t<=2100;t+=100){
+        const gap=t>=800&&t<1400;
+        if(gap&&missing==='silent')continue;
+        const frame=gap&&missing==='lost'?null:{...held(t>=600&&t<1500?1:0,0)[0],t};
+        if(reader.step(frame,t).eventId!==null)events.push(t);
+      }
+      assert.deepEqual(events,missing==='observed'?[300,1900]:[300]);
+    }
+  }
 });
 test('shared recognizer emits only one event for a held pose and tolerates feature dimension mismatch',()=>{
   const recognizer=new Recognizer(poseProject);let hits=0;
